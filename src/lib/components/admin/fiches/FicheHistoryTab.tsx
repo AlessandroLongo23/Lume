@@ -18,6 +18,7 @@ const FIELD_LABELS: Record<string, string> = {
   miscela: 'Miscela',
   tecnica: 'Tecnica',
   paid: 'Pagata',
+  revenue_date: 'Incasso registrato il',
   payment_added: 'Pagamento aggiunto',
   payment_method_changed: 'Metodo di pagamento',
 };
@@ -68,6 +69,12 @@ function formatValue(field: string, value: unknown): string {
     const n = typeof value === 'number' ? value : Number(value);
     if (Number.isNaN(n)) return '—';
     return formatCurrency(n);
+  }
+
+  if (field === 'revenue_date' && typeof value === 'string') {
+    // A bare date (yyyy-mm-dd): parsed at local midnight so the day never shifts.
+    const d = new Date(`${value}T00:00:00`);
+    return Number.isNaN(d.getTime()) ? '—' : format(d, 'd MMM yyyy', { locale: it });
   }
 
   if (field === 'datetime') {

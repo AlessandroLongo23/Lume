@@ -97,7 +97,7 @@ const FIELD_LABELS: Record<string, string> = {
   kind: 'tipo', type: 'tipo', value: 'valore', reason: 'motivo', title: 'titolo',
   original_value: 'valore iniziale', remaining_value: 'valore rimanente', free_item_kind: 'omaggio',
   is_active: 'attivo', color: 'colore', paid: 'pagato',
-  miscela: 'miscela', tecnica: 'tecnica',
+  miscela: 'miscela', tecnica: 'tecnica', revenue_date: 'giorno dell\'incasso',
   booking_source: 'origine prenotazione', send_review_request: 'richiesta recensione',
   bookable_online: 'prenotabile online', can_book_online: 'prenotabile online',
   is_for_retail: 'in vendita',
