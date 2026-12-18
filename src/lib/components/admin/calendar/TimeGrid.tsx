@@ -1,11 +1,12 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Plus } from 'lucide-react';
 import { generateTimeSlots, formatTimeSlot, CALENDAR_CONFIG } from '@/lib/utils/calendar-config';
 import { useSalonSettingsStore } from '@/lib/stores/salonSettings';
 import { remToPx } from '@/lib/utils/uiScale';
 import { useCalendarDragStore } from '@/lib/stores/calendarDrag';
+import { useHoverGlide } from '@/lib/hooks/useHoverGlide';
 import { Tooltip } from '@/lib/components/shared/ui/Tooltip';
 
 export interface TimeGridColumn {
@@ -82,28 +83,17 @@ export function TimeGrid({ columns, date, renderSlot, startHour, endHour, schedu
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // run once on mount
 
-  // The column under the pointer opens its double-booking strip (--cal-gutter in
-  // components.css). Toggled on the DOM, not in state: one attribute flip per
-  // column change, without re-rendering the grid.
   const rowsRef = useRef<HTMLDivElement>(null);
-  const hoveredColRef = useRef<string | null>(null);
-  function setHoveredColumn(key: string | null) {
-    if (hoveredColRef.current === key) return;
-    hoveredColRef.current = key;
-    rowsRef.current?.querySelectorAll('[data-cal-col-hover]').forEach((el) => el.removeAttribute('data-cal-col-hover'));
-    if (key === null) return;
-    rowsRef.current
-      ?.querySelectorAll(`[data-cal-col="${CSS.escape(key)}"]`)
-      .forEach((el) => el.setAttribute('data-cal-col-hover', ''));
-  }
-  // Read on every move, so the open column corrects itself even if an enter or
-  // leave was missed (re-renders, portals). Blocks keep still during a drag.
-  function handleRowsPointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    if (useCalendarDragStore.getState().active) return setHoveredColumn(null);
-    // No cell: the move bubbled from a portalled popover; keep the column open.
-    const cell = e.target instanceof Element ? e.target.closest('[data-cal-col]') : null;
-    if (cell) setHoveredColumn(cell.getAttribute('data-cal-col'));
-  }
+  // The hover fill slides from free slot to free slot. It steps aside over
+  // busy slots and blocks, and while a fiche is being dragged.
+  const dragActive = useCalendarDragStore((s) => s.active);
+  const glowRef = useHoverGlide(rowsRef, '[data-cal-free]', {
+    // Gaps and grid lines between free targets keep it lit; blocks, absences
+    // and the hour labels put it away.
+    hideOver: '[data-cal-block], [data-cal-hours]',
+    enabled: !dragActive,
+    boxSelector: '[data-glide-box]',
+  });
 
   // Rows are as wide as the columns need, so on a phone the grid scrolls
   // sideways while the time gutter stays pinned on the left.
@@ -124,11 +114,9 @@ export function TimeGrid({ columns, date, renderSlot, startHour, endHour, schedu
             <span className="sr-only">Orario</span>
           </div>
           {columns.map((col) => (
-            <Tooltip key={col.key} label={col.label}>
-              <div className="h-12 px-3 flex items-center min-w-0 text-sm font-medium text-[var(--lume-text)]">
-                {col.header ?? <span className="truncate">{col.label}</span>}
-              </div>
-            </Tooltip>
+            <div key={col.key} className="h-12 px-3 flex items-center min-w-0 text-sm font-medium text-[var(--lume-text)]">
+              {col.header ?? <span className="truncate">{col.label}</span>}
+            </div>
           ))}
         </div>
 
@@ -137,7 +125,11 @@ export function TimeGrid({ columns, date, renderSlot, startHour, endHour, schedu
           {/* Time rows — `isolate` creates a stacking context so blocks and the
               now-line can layer relative to each other while staying below the
               sticky operator header above. */}
-          <div ref={rowsRef} className="relative isolate" onPointerMove={handleRowsPointerMove} onPointerLeave={() => setHoveredColumn(null)}>
+          <div ref={rowsRef} className="relative isolate">
+            {/* The plus rides inside the glide, so it travels and fades with the fill. */}
+            <span ref={glowRef} className="hover-glide flex items-center justify-center text-[var(--lume-text-muted)]" aria-hidden>
+              <Plus size={12} />
+            </span>
             {showNowLine && (
               <div
                 className="absolute inset-x-0 h-0 z-content-floating pointer-events-none flex items-center"
@@ -171,7 +163,7 @@ export function TimeGrid({ columns, date, renderSlot, startHour, endHour, schedu
                 >
                   {/* Time gutter: labels on the hour only, sitting on the hour line. */}
                   <Tooltip label={isExtended ? 'Fuori orari di apertura' : undefined}>
-                    <div className="sticky left-0 z-sticky h-8 bg-[var(--lume-panel)]">
+                    <div data-cal-hours className="sticky left-0 z-sticky h-8 bg-[var(--lume-panel)]">
                       {isHourMark && !hiddenByNow && (
                         <span
                           className={`absolute right-3 top-0 -translate-y-1/2 flex items-center gap-1 tabular-nums text-2xs leading-none ${

@@ -147,8 +147,12 @@ body {
 	color: var(--lume-text);
 }
 
-button, a {
-	cursor: pointer;
+/* In the base layer so a cursor utility on a button (cursor-grabbing on the
+   calendar's resize tabs, cursor-grab on its blocks) wins over it. */
+@layer base {
+	button, a {
+		cursor: pointer;
+	}
 }
 
 /* ─── Utilities ───────────────────────────────────────────── */

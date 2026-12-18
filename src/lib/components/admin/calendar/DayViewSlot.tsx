@@ -1,17 +1,14 @@
 'use client';
 
-import { useRef, useState, useMemo } from 'react';
-import { Plus } from 'lucide-react';
+import { useRef, useMemo } from 'react';
 import { useSalonSettingsStore } from '@/lib/stores/salonSettings';
-import { useCalendarDragStore } from '@/lib/stores/calendarDrag';
 import { useUnavailabilityCreateStore } from '@/lib/stores/unavailabilityCreate';
 import { useOperatorUnavailabilitiesStore } from '@/lib/stores/operatorUnavailabilities';
 import { CALENDAR_CONFIG } from '@/lib/utils/calendar-config';
 import { remToPx } from '@/lib/utils/uiScale';
-import { computeLanes, type LaneItem } from '@/lib/utils/calendar-lanes';
+import { computeLanes, FULL_WIDTH, type LaneItem, type LanePlacement } from '@/lib/utils/calendar-lanes';
 import { FicheBlock } from './FicheBlock';
 import { UnavailabilityBlock } from './UnavailabilityBlock';
-import { Tooltip } from '@/lib/components/shared/ui/Tooltip';
 import type { Fiche } from '@/lib/types/Fiche';
 import type { FicheService } from '@/lib/types/FicheService';
 import type { Operator } from '@/lib/types/Operator';
@@ -67,9 +64,8 @@ interface RunStartingHere {
   /** Vertical offset (in rem) of the run start relative to the anchor slot's top.
    *  Non-zero when the run starts at a time not aligned to the current granularity. */
   topOffsetRem: number;
-  /** Side-by-side placement when the operator is double booked. */
-  lane: number;
-  laneCount: number;
+  /** Horizontal placement when the operator is double booked (side by side or stacked). */
+  placement: LanePlacement;
 }
 
 function runKey(fiche: Fiche, run: FicheService[]): string {
@@ -97,9 +93,6 @@ export function DayViewSlot({
   gridStartHour,
   gridEndHour,
 }: DayViewSlotProps) {
-  const [isHovered, setIsHovered] = useState(false);
-  // Pointer over the free strip beside the blocks of a busy cell (not over a block).
-  const [isGutterHovered, setIsGutterHovered] = useState(false);
   const timeStep =
     useSalonSettingsStore((s) => s.settings?.slot_granularity_min) ?? CALENDAR_CONFIG.daily.timeStep;
   const beginCreate = useUnavailabilityCreateStore((s) => s.begin);
@@ -108,10 +101,6 @@ export function DayViewSlot({
   // Suppress click-through on cells when the cursor moved beyond threshold.
   const draggedRef = useRef(false);
 
-  // Subscribe to drag preview so we can highlight invalid zones live.
-  const dragActive = useCalendarDragStore((s) => s.active);
-  const dragValid = useCalendarDragStore((s) => s.conflict.valid);
-  const dragPreview = useCalendarDragStore((s) => s.preview);
 
   // Fiches that involve this operator AND overlap this time slot.
   // Uses the standard interval-overlap formula (A.start < B.end && A.end > B.start)
@@ -131,9 +120,13 @@ export function DayViewSlot({
     });
   }, [fiches, operator.id, datetime, timeStep]);
 
-  // Lanes for every run of this operator in the column, so a double-booked
-  // operator shows the overlapping appointments side by side.
+  // Placement of every run of this operator in the column, so a double-booked
+  // operator shows a later appointment on top (indented) when that hides none
+  // of the earlier one's text, side by side otherwise.
   const laneByRun = useMemo(() => {
+    // Text heights in FicheBlock: the header (1.5rem) on the first service, then
+    // the service name and its time (2.75rem). A row is 2rem per `timeStep`.
+    const remMs = (rem: number) => (rem / 2) * timeStep * 60_000;
     const items: LaneItem[] = [];
     for (const fiche of fiches) {
       for (const run of operatorRuns(fiche, operator.id)) {
@@ -141,11 +134,16 @@ export function DayViewSlot({
           key: runKey(fiche, run),
           start: new Date(run[0].start_time).getTime(),
           end: new Date(run[run.length - 1].end_time).getTime(),
+          textZones: run.map((fs, i): [number, number] => {
+            const s = new Date(fs.start_time).getTime();
+            const e = new Date(fs.end_time).getTime();
+            return [s, Math.min(e, s + remMs((i === 0 ? 1.5 : 0) + 2.75))];
+          }),
         });
       }
     }
     return computeLanes(items);
-  }, [fiches, operator.id]);
+  }, [fiches, operator.id, timeStep]);
 
   // Runs (contiguous chains) of this operator's services for each fiche that
   // start within THIS slot. Each run renders as its own FicheBlock.
@@ -160,9 +158,8 @@ export function DayViewSlot({
         if (runStart >= slotMinutes && runStart < slotMinutes + timeStep) {
           const startMs = new Date(run[0].start_time).getTime();
           const endMs = new Date(run[run.length - 1].end_time).getTime();
-          const placement = laneByRun.get(runKey(fiche, run)) ?? { lane: 0, laneCount: 1 };
           out.push({
-            ...placement,
+            placement: laneByRun.get(runKey(fiche, run)) ?? FULL_WIDTH,
             fiche,
             run,
             totalMinutes: Math.round((endMs - startMs) / 60_000),
@@ -227,20 +224,6 @@ export function DayViewSlot({
   const isPast = datetime < new Date();
   const hasBlocksHere = runsStartingHere.length > 0;
 
-  // Live invalid-zone highlight: only when drag is active AND invalid AND this slot
-  // falls within the previewed operator + time range.
-  const isInvalidPreviewZone = useMemo(() => {
-    if (!dragActive || dragValid) return false;
-    const slotStart = datetime.getTime();
-    const slotEnd = slotStart + timeStep * 60_000;
-    return dragPreview.some(
-      (seg) =>
-        seg.operatorId === operator.id &&
-        seg.start.getTime() < slotEnd &&
-        seg.end.getTime() > slotStart,
-    );
-  }, [dragActive, dragValid, dragPreview, operator.id, datetime, timeStep]);
-
   // Preview band when this cell falls inside the active "create unavailability" drag.
   const createPreview = useUnavailabilityCreateStore((s) => s.preview);
   const isInCreatePreview =
@@ -249,22 +232,13 @@ export function DayViewSlot({
     createPreview.start.getTime() < datetime.getTime() + timeStep * 60_000 &&
     createPreview.end.getTime() > datetime.getTime();
 
-  function handleClick(e: React.MouseEvent<HTMLDivElement>) {
+  // Free cells only; a busy cell books through its double-booking tile.
+  function handleClick() {
     if (draggedRef.current) {
       draggedRef.current = false;
       return;
     }
-    if (!isOccupied) {
-      onSlotSelected({ operator, datetime });
-      return;
-    }
-    // Busy cell: only a click on the cell itself (the free strip), never one
-    // bubbling up from a block or its portalled popover.
-    if (canBookOverlap && e.target === e.currentTarget) onSlotSelected({ operator, datetime });
-  }
-
-  function handleGutterHover(e: React.MouseEvent<HTMLDivElement>) {
-    setIsGutterHovered(e.target === e.currentTarget);
+    onSlotSelected({ operator, datetime });
   }
 
   // An empty slot is a focusable button: Enter and Space book it, like a click.
@@ -365,34 +339,22 @@ export function DayViewSlot({
         ? 'border-dashed border-line'
         : 'border-[color-mix(in_oklab,var(--lume-text)_3.5%,transparent)]';
 
-  const slotTooltip = isPast
-    ? 'Slot passato — clicca per registrare retroattivamente'
-    : isExtendedHours
-      ? 'Fuori orari di apertura'
-      : undefined;
-
   return (
-    <Tooltip label={slotTooltip}>
     <div
       data-cal-slot
       data-cal-operator={operator.id}
       data-cal-time={datetime.toISOString()}
+      // A free slot is a row of the grid's hover glide (TimeGrid).
+      {...(!isOccupied && { 'data-cal-free': '' })}
       className={`flex items-center relative w-full h-8 border-t ${rowLine} ${baseBg} ${
         isOccupied
           ? ''
-          // ds-ignore: an empty calendar grid cell, not a list row; the fill marks the slot a click will book
-          : 'hover:bg-hover focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--lume-ring-focus)]'
+          // The hover fill is the grid's glide (TimeGrid), which slides between free slots.
+          : 'focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--lume-ring-focus)]'
       }`}
       style={closedHoursStyle}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
       {...(!isOccupied && { role: 'button', tabIndex: 0, 'aria-label': slotLabel, onKeyDown: handleSlotKeyDown })}
     >
-      {/* Invalid drop highlight overlay */}
-      {isInvalidPreviewZone && (
-        <div className="absolute inset-0 bg-[color-mix(in_oklab,var(--lume-danger-fg)_14%,transparent)] pointer-events-none z-content-floating" />
-      )}
-
       {/* Live preview band while the user click-drags an unavailability */}
       {isInCreatePreview && (
         <div
@@ -407,24 +369,36 @@ export function DayViewSlot({
       <div
         // ds-ignore: calendar slot cell, a click-and-drag surface that also hosts fiche blocks, so it cannot be a button; keyboard users create a fiche with Nuova fiche in the command menu (Cmd+K) or on the Fiches page
         className={`w-full h-full flex flex-col items-center justify-center p-1 relative ${
-          isOccupied && !canBookOverlap ? '' : 'cursor-pointer'
+          isOccupied ? '' : 'cursor-pointer'
         }`}
-        onClick={isOccupied && !canBookOverlap ? undefined : handleClick}
+        onClick={isOccupied ? undefined : handleClick}
         onPointerDown={isOccupied ? undefined : handlePointerDown}
-        {...(canBookOverlap && {
-          onMouseMove: handleGutterHover,
-          onMouseLeave: () => setIsGutterHovered(false),
-        })}
       >
-        {canBookOverlap && isGutterHovered && (
-          <div
-            className="absolute inset-y-0 right-0 flex items-center justify-center overflow-hidden bg-hover pointer-events-none"
-            style={{ width: 'var(--cal-gutter)' }}
-          >
-            <Plus size={12} aria-hidden className="text-[var(--lume-text-muted)]" />
-          </div>
+        {/* The box the grid's hover glide takes on a free slot: inset 0.125rem and
+            rounded, like the double-booking tile and the blocks. */}
+        {!isOccupied && (
+          <span data-glide-box aria-hidden className="absolute top-0.5 bottom-0.5 inset-x-0.5 rounded-md pointer-events-none" />
         )}
-        {hasBlocksHere && runsStartingHere.map(({ fiche, run, totalMinutes, isWholeFiche, topOffsetRem, lane, laneCount }) => (
+        {canBookOverlap && (
+          <button
+            type="button"
+            // A free slot of the grid's hover glide: the glide (with its plus) paints it.
+            data-cal-free
+            aria-label={slotLabel}
+            // Out of the tab order, as busy cells were: one per busy slot would flood it.
+            tabIndex={-1}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSlotSelected({ operator, datetime });
+            }}
+            // ds-ignore: double-booking tile of a busy calendar cell, the column's strip, painted by the grid's hover glide
+            // Every block ends at the strip, so the tile is the strip: it starts 0.125rem after
+            // the blocks (their own inset), as far from them as from the row lines and the column edge.
+            className="absolute top-0.5 bottom-0.5 right-0.5 rounded-md cursor-pointer focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--lume-ring-focus)]"
+            style={{ left: 'calc(100% - var(--cal-gutter, 0rem))' }}
+          />
+        )}
+        {hasBlocksHere && runsStartingHere.map(({ fiche, run, totalMinutes, isWholeFiche, topOffsetRem, placement }) => (
           <FicheBlock
             key={`${fiche.id}-${run[0].id}`}
             fiche={fiche}
@@ -432,8 +406,7 @@ export function DayViewSlot({
             totalMinutes={totalMinutes}
             timeStep={timeStep}
             topOffsetRem={topOffsetRem}
-            lane={lane}
-            laneCount={laneCount}
+            placement={placement}
             isPast={isPast}
             isBlockDragEligible={isWholeFiche}
             onSelectFiche={() => onFicheSelected(fiche)}
@@ -448,10 +421,10 @@ export function DayViewSlot({
             onSelect={onSelectUnavailability ?? (() => {})}
           />
         ))}
-        {isOccupied && !hasBlocksHere && unavailStartingHere.length === 0 && <div className="w-full h-full" />}
-        {!isOccupied && isHovered && <Plus size={14} aria-hidden className="text-[var(--lume-text-muted)]" />}
+        {/* Spacer only: pointer events pass through to the cell, whose free strip
+            hovers and books only when the event target is the cell itself. */}
+        {isOccupied && !hasBlocksHere && unavailStartingHere.length === 0 && <div className="w-full h-full pointer-events-none" />}
       </div>
     </div>
-    </Tooltip>
   );
 }

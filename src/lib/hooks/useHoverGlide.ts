@@ -14,6 +14,12 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
  * - With `followAttribute` it also tracks the row carrying that attribute
  *   (`data-highlighted` in Base UI menus and selects), so arrow keys move it.
  * - Keyboard focus (`:focus-visible`) moves it too.
+ * - With `boxSelector` it takes the box (and corners) of that descendant of
+ *   the row when the row has one, so a grid cell can show an inset tile.
+ * - With `hideOver` it fades out when the pointer moves onto an element
+ *   matching that selector (a calendar's appointment blocks), instead of
+ *   waiting on the last row until the pointer leaves the host. Anything else
+ *   between rows (gaps, grid lines) keeps it on the last row.
  *
  * Vanilla DOM: no React render per pointer move. Render the returned ref on
  * an empty `<span className="hover-glide" />` as the host's FIRST child; the
@@ -23,10 +29,10 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 export function useHoverGlide<T extends HTMLElement>(
   hostRef: RefObject<T | null>,
   rowSelector: string,
-  options: { originSelector?: string; followAttribute?: string; enabled?: boolean } = {},
+  options: { originSelector?: string; followAttribute?: string; enabled?: boolean; hideOver?: string; boxSelector?: string } = {},
 ) {
   const glowRef = useRef<HTMLSpanElement>(null);
-  const { originSelector, followAttribute, enabled = true } = options;
+  const { originSelector, followAttribute, enabled = true, hideOver, boxSelector } = options;
 
   useLayoutEffect(() => {
     const host = hostRef.current;
@@ -46,7 +52,10 @@ export function useHoverGlide<T extends HTMLElement>(
       };
     };
 
-    const place = (el: Element) => {
+    const boxEl = (row: Element) => (boxSelector && row.querySelector(boxSelector)) || row;
+
+    const place = (row: Element) => {
+      const el = boxEl(row);
       const b = boxOf(el);
       glow.style.transform = `translate(${b.x}px, ${b.y}px)`;
       glow.style.width = `${b.w}px`;
@@ -55,7 +64,40 @@ export function useHoverGlide<T extends HTMLElement>(
       glow.style.borderRadius = getComputedStyle(el).borderRadius;
     };
 
+    // The lit row can change size under a still pointer (the calendar's
+    // double-booking strip opening). Follow it without the spring: retargeting
+    // the spring every frame would trail behind and stop short.
+    let watched: Element | null = null;
+    let watchedSize = '';
+    const sizeOf = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return `${r.width}x${r.height}`;
+    };
+    const sizeObserver = new ResizeObserver(() => {
+      if (!watched || !current || !glow.classList.contains('is-on')) return;
+      // observe() reports once right away: only a real change re-places, so
+      // the glide's travel to a newly lit row is not cut short.
+      const size = sizeOf(watched);
+      if (size === watchedSize) return;
+      watchedSize = size;
+      glow.classList.add('is-jump');
+      place(current);
+      void glow.getBoundingClientRect();
+      glow.classList.remove('is-jump');
+    });
+    const watch = (row: Element | null) => {
+      const el = row ? boxEl(row) : null;
+      if (el === watched) return;
+      if (watched) sizeObserver.unobserve(watched);
+      watched = el;
+      if (el) {
+        watchedSize = sizeOf(el);
+        sizeObserver.observe(el);
+      }
+    };
+
     const hide = () => {
+      watch(null);
       current = null;
       glow.classList.remove('is-on');
     };
@@ -84,6 +126,7 @@ export function useHoverGlide<T extends HTMLElement>(
       }
       glow.classList.add('is-on');
       current = row;
+      watch(row);
     };
 
     const rowFrom = (target: EventTarget | null) => {
@@ -97,6 +140,7 @@ export function useHoverGlide<T extends HTMLElement>(
       if (e.pointerType === 'touch') return;
       const row = rowFrom(e.target);
       if (row) moveTo(row);
+      else if (hideOver && (e.target as Element | null)?.closest?.(hideOver)) hide();
     };
     // With a keyboard-active row (followAttribute), leaving returns the
     // highlight to it: the list can shrink out from under a resting pointer.
@@ -154,6 +198,8 @@ export function useHoverGlide<T extends HTMLElement>(
     host.addEventListener('scroll', resync, { capture: true, passive: true });
 
     return () => {
+      // Disabling (or re-running) must not leave a stale highlight lit.
+      hide();
       host.removeEventListener('pointerover', onOver);
       host.removeEventListener('pointerleave', onLeave);
       host.removeEventListener('focusin', onFocusIn);
@@ -161,9 +207,10 @@ export function useHoverGlide<T extends HTMLElement>(
       observer?.disconnect();
       selectionObserver?.disconnect();
       ro.disconnect();
+      sizeObserver.disconnect();
       host.removeEventListener('scroll', resync, { capture: true });
     };
-  }, [hostRef, rowSelector, originSelector, followAttribute, enabled]);
+  }, [hostRef, rowSelector, originSelector, followAttribute, enabled, hideOver, boxSelector]);
 
   return glowRef;
 }

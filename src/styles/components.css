@@ -167,18 +167,21 @@
 	&:focus-visible { color: var(--lume-danger-fg); background-color: var(--lume-danger-bg); }
 }
 
-/* Calendar double-booking strip. Every cell of the column under the pointer
-   (TimeGrid sets data-cal-col-hover) opens a free strip on the right (fiche blocks narrow to make room), so a busy
-   slot can be clicked to book the operator again. Registered so it animates. */
-@property --cal-gutter {
-	syntax: "<length>";
-	inherits: true;
-	initial-value: 0rem;
+/* While a calendar block is being moved or resized (useCalendarDrag), the
+   pointer is a closed hand everywhere it travels, over cells and blocks alike. */
+html[data-cal-dragging],
+html[data-cal-dragging] * {
+	cursor: grabbing !important;
 }
-[data-cal-col] {
-	transition: --cal-gutter var(--duration-base) var(--ease-out);
-	&[data-cal-col-hover] { --cal-gutter: 1rem; }
-	/* Touch screens have no hover: keep the strip open so it can be tapped. */
-	@media (hover: none) { --cal-gutter: 1rem; }
-	@media (prefers-reduced-motion: reduce) { transition: none; }
+
+/* Calendar double-booking strip: every column keeps a free strip on the right
+   (fiche blocks stop short of it), so a busy slot can be clicked to book the
+   operator again. Always open, so blocks never resize under the pointer.
+   Defined on :root so the drag preview, portalled out of the grid, lands at the
+   same width as the placed block.
+   Sized for a square tile (DayViewSlot): a slot is 2rem tall with a 1px top
+   border, so the tile is 2rem - 1px - 2 * 0.125rem tall. The gutter adds the
+   tile's 0.125rem right gap; the gap on its left is the block's own inset. */
+:root {
+	--cal-gutter: calc(2rem - 1px - 0.125rem);
 }
