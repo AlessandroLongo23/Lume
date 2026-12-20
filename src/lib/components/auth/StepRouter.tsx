@@ -64,7 +64,8 @@ export function StepRouter({ onSubmit }: StepRouterProps) {
       <StepProgressBar currentStep={step} />
 
       <motion.div
-        className="relative overflow-x-clip"
+        // -mx/px: room for focus outlines (2px + 2px offset) inside the clip box
+        className="relative overflow-x-clip -mx-1.5 px-1.5"
         initial={false}
         animate={{ height: contentHeight }}
         transition={{ duration: DURATION.enter, ease }}
