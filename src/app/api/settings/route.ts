@@ -19,7 +19,7 @@ export async function GET() {
 
   const { data: salon } = await ctx.admin
     .from('salons')
-    .select('name, type, operating_hours, track_inventory, address, city, cap, province, phone, public_email, logo_url, favicon_url, brand_color, fiscal, slot_granularity_min, default_appointment_duration_min, default_low_stock_threshold, form_defaults, email_notifications, allow_operator_self_unavailability, color_by_client, slug, booking_enabled, booking_setup_dismissed_at, booking_config')
+    .select('name, type, operating_hours, track_inventory, address, city, cap, province, phone, public_email, logo_url, favicon_url, cover_url, brand_color, fiscal, slot_granularity_min, default_appointment_duration_min, default_low_stock_threshold, form_defaults, email_notifications, allow_operator_self_unavailability, color_by_client, slug, booking_enabled, booking_setup_dismissed_at, booking_config')
     .eq('id', ctx.salonId)
     .single();
 
@@ -38,6 +38,7 @@ export async function GET() {
     public_email: salon.public_email ?? null,
     logo_url: salon.logo_url ?? null,
     favicon_url: salon.favicon_url ?? null,
+    cover_url: salon.cover_url ?? null,
     brand_color: salon.brand_color ?? null,
     fiscal: (salon.fiscal ?? {}) as SalonFiscal,
     slot_granularity_min: salon.slot_granularity_min ?? 15,
@@ -378,10 +379,10 @@ export async function PATCH(req: NextRequest) {
     updates.brand_color = r;
   }
 
-  // logo_url and favicon_url are written by the /api/settings/branding route only
-  // (they hold storage paths). Reject direct writes here.
-  if ('logo_url' in body || 'favicon_url' in body) {
-    return NextResponse.json({ error: 'Carica logo/favicon dalla sezione Branding' }, { status: 400 });
+  // logo_url and favicon_url are written by the /api/settings/branding route only,
+  // cover_url by /api/settings/media (they hold storage paths). Reject direct writes here.
+  if ('logo_url' in body || 'favicon_url' in body || 'cover_url' in body) {
+    return NextResponse.json({ error: 'Carica le immagini dalla sezione Branding' }, { status: 400 });
   }
 
   if (body.fiscal !== undefined) {

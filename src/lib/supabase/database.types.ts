@@ -7,11 +7,6 @@ export type Json =
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: "13.0.4"
-  }
   public: {
     Tables: {
       abbonamenti: {
@@ -123,6 +118,57 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "activity_log_salon_id_fkey"
+            columns: ["salon_id"]
+            isOneToOne: false
+            referencedRelation: "salons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_app_invites: {
+        Row: {
+          claimed_at: string | null
+          claimed_by: string | null
+          client_id: string
+          created_at: string
+          created_by: string | null
+          expires_at: string
+          id: string
+          salon_id: string
+          token_hash: string
+        }
+        Insert: {
+          claimed_at?: string | null
+          claimed_by?: string | null
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          id?: string
+          salon_id: string
+          token_hash: string
+        }
+        Update: {
+          claimed_at?: string | null
+          claimed_by?: string | null
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          id?: string
+          salon_id?: string
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_app_invites_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_app_invites_salon_id_fkey"
             columns: ["salon_id"]
             isOneToOne: false
             referencedRelation: "salons"
@@ -1878,6 +1924,7 @@ export type Database = {
           cap: string | null
           city: string | null
           color_by_client: boolean
+          cover_url: string | null
           created_at: string
           current_period_end: string | null
           current_period_start: string | null
@@ -1926,6 +1973,7 @@ export type Database = {
           cap?: string | null
           city?: string | null
           color_by_client?: boolean
+          cover_url?: string | null
           created_at?: string
           current_period_end?: string | null
           current_period_start?: string | null
@@ -1974,6 +2022,7 @@ export type Database = {
           cap?: string | null
           city?: string | null
           color_by_client?: boolean
+          cover_url?: string | null
           created_at?: string
           current_period_end?: string | null
           current_period_start?: string | null
@@ -2654,6 +2703,10 @@ export type Database = {
         Args: { p_delta: number; p_id: string; p_salon_id: string }
         Returns: undefined
       }
+      app_find_auth_user_by_phone: {
+        Args: { p_phone: string }
+        Returns: string
+      }
       bilancio: {
         Args: { p_from: string; p_salon_id?: string; p_to: string }
         Returns: Json
@@ -2673,6 +2726,75 @@ export type Database = {
         }[]
       }
       claim_membership_invite: { Args: { p_token: string }; Returns: Json }
+      client_app_appointments: {
+        Args: never
+        Returns: {
+          can_cancel: boolean
+          client_id: string
+          ends_at: string
+          fiche_id: string
+          products: Json
+          salon_id: string
+          services: Json
+          starts_at: string
+          status: string
+          total: number
+        }[]
+      }
+      client_app_book: {
+        Args: {
+          p_client_id: string
+          p_note: string
+          p_operator_id: string
+          p_service_id: string
+          p_start_at: string
+        }
+        Returns: {
+          fiche_id: string
+          salon_id: string
+          service_name: string
+          status: string
+        }[]
+      }
+      client_app_cancel: {
+        Args: { p_fiche_id: string }
+        Returns: {
+          client_first: string
+          client_last: string
+          fiche_id: string
+          operator_id: string
+          salon_id: string
+          service_name: string
+          start_at: string
+        }[]
+      }
+      client_app_catalog: { Args: { p_salon_id: string }; Returns: Json }
+      client_app_profiles: {
+        Args: never
+        Returns: {
+          allow_operator_choice: boolean
+          birth_date: string
+          booking_enabled: boolean
+          can_book: boolean
+          cancel_window_hours: number
+          client_id: string
+          first_name: string
+          last_name: string
+          operating_hours: Json
+          phone_number: string
+          phone_prefix: string
+          public_message: string
+          salon_address: string
+          salon_brand_color: string
+          salon_city: string
+          salon_cover_url: string
+          salon_id: string
+          salon_logo_url: string
+          salon_name: string
+          salon_phone: string
+          salon_slug: string
+        }[]
+      }
       consume_whatsapp_credit: {
         Args: { p_fiche_id: string; p_salon_id: string }
         Returns: number
@@ -2904,12 +3026,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -2933,11 +3055,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -2958,11 +3080,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -2983,11 +3105,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -3000,11 +3122,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never) = never,
+    : never = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -3030,3 +3152,4 @@ export const Constants = {
     },
   },
 } as const
+

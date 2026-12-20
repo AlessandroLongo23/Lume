@@ -204,6 +204,11 @@ export function FicheBlock({
   if (!firstService || !lastService) return null;
 
   const headerLabel = client?.getFullName() ?? 'Cliente';
+  // In a narrow block (week view, many operators) the surname shrinks to its
+  // initial, so the first name is never the part that gets cut.
+  const shortLabel = client
+    ? client.lastName ? `${client.firstName} ${client.lastName.charAt(0)}.` : client.firstName
+    : 'Cliente';
   // Edge: a 1px inset ring in the block's own colour, dragging or not. A block
   // stacked over an earlier one also gets a 2px gap in the panel colour around
   // it, so the two read as separate cards where they overlap.
@@ -233,7 +238,7 @@ export function FicheBlock({
       }}
     >
       <div
-        className="h-full flex flex-col rounded-md overflow-hidden bg-[var(--lume-panel)]"
+        className="@container h-full flex flex-col rounded-md overflow-hidden bg-[var(--lume-panel)]"
         style={{ boxShadow: blockEdge }}
       >
 
@@ -249,6 +254,9 @@ export function FicheBlock({
         const endTime = format(new Date(fs.end_time), 'HH:mm');
         const isSeam = index < operatorServices.length - 1;
         const isFirst = index === 0;
+        // Too short for the name line and a service line below it (a 15-minute
+        // appointment): one line only, the name and the start time.
+        const compact = isFirst && blockHeightRem < 3;
 
         const headerStarter = isBlockDragEligible
           ? makeMoveStarter('move-block', () => operatorServices)
@@ -298,7 +306,13 @@ export function FicheBlock({
                   {/* Client name: the strongest line of the block. It takes the free
                       width, so the status icons and the grip sit on the right. */}
                   <p className="flex-1 text-sm font-semibold tracking-tight text-[var(--lume-text)] truncate leading-tight min-w-0">
-                    {headerLabel}
+                    <span className="@max-[14rem]:hidden">{headerLabel}</span>
+                    <span className="hidden @max-[14rem]:inline">{shortLabel}</span>
+                    {compact && (
+                      <span className="ml-1.5 tabular-nums text-xs font-normal tracking-normal text-[var(--lume-text-secondary)]">
+                        {startTime}
+                      </span>
+                    )}
                   </p>
                   {isCompleted && (
                     <Tooltip label="Conclusa" side="top">
@@ -328,12 +342,14 @@ export function FicheBlock({
                       onOpen={() => router.push(`/admin/clienti/${client.id}#scheda`)}
                     />
                   )}
-                  {/* Drag handle on the right, kept in place (faded) so nothing shifts on hover. */}
-                  {isBlockDragEligible && (
-                    <GripVertical className="size-3.5 text-[var(--lume-text-muted)] shrink-0 opacity-0 group-hover/seg:opacity-100 transition-opacity duration-[var(--duration-base)] ease-[var(--ease-out)] motion-reduce:transition-none" />
-                  )}
+                  {/* Drag handle on the right, kept in place (faded) so nothing shifts on
+                      hover. Always drawn: the header drags the whole block, or this
+                      operator's part of it, so every block has one and the icons
+                      before it line up from block to block. */}
+                  <GripVertical className="size-3.5 text-[var(--lume-text-muted)] shrink-0 opacity-0 group-hover/seg:opacity-100 transition-opacity duration-[var(--duration-base)] ease-[var(--ease-out)] motion-reduce:transition-none" />
                 </div>
             )}
+              {!compact && (
               <div
                 role="button"
                 tabIndex={0}
@@ -359,6 +375,7 @@ export function FicheBlock({
                 </div>
                 <GripVertical className="size-3.5 ml-1.5 text-[var(--lume-text-muted)] shrink-0 opacity-0 group-hover/body:opacity-100 transition-opacity duration-[var(--duration-base)] ease-[var(--ease-out)] motion-reduce:transition-none" />
               </div>
+              )}
 
           </div>
         );

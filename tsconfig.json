@@ -1,7 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2017",
-    "lib": ["dom", "dom.iterable", "esnext"],
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
     "allowJs": true,
     "skipLibCheck": true,
     "strict": true,
@@ -19,8 +23,12 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"],
-      "@docs/*": ["./edl-docs/*"]
+      "@/*": [
+        "./src/*"
+      ],
+      "@docs/*": [
+        "./edl-docs/*"
+      ]
     }
   },
   "include": [
@@ -29,7 +37,15 @@
     "**/*.tsx",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
-    "**/*.mts"
+    "**/*.mts",
+    ".next-local/types/**/*.ts",
+    ".next-local/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", "video", "edl-docs/node_modules", "edl-docs/edl-docs-static"]
+  "exclude": [
+    "node_modules",
+    "video",
+    "mobile",
+    "edl-docs/node_modules",
+    "edl-docs/edl-docs-static"
+  ]
 }

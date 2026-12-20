@@ -55,6 +55,10 @@ export const EXEMPT: { pattern: RegExp; reason: string }[] = [
 export const ALLOW: { file: string; rules: string[]; reason: string }[] = [
   { file: 'src/lib/components/admin/settings/BrandingPanel.tsx', rules: ['raw-color'], reason: 'the brand colours a salon picks for its public page: data' },
   { file: 'src/lib/components/shared/ui/FloatingPanel.tsx', rules: ['portal'], reason: 'its contract: the caller renders it through <Portal>' },
+  { file: 'src/lib/components/admin/settings/clientAppPreview/ClientAppPreview.tsx', rules: ['native-element'], reason: 'interactive mock of the client mobile app: its controls reproduce the app, not the admin' },
+  { file: 'src/lib/components/admin/settings/clientAppPreview/parts.tsx', rules: ['native-element'], reason: 'interactive mock of the client mobile app: its controls reproduce the app, not the admin' },
+  { file: 'src/lib/components/admin/settings/clientAppPreview/screens.tsx', rules: ['native-element'], reason: 'interactive mock of the client mobile app: its controls reproduce the app, not the admin' },
+  { file: 'src/lib/components/admin/settings/clientAppPreview/booking.tsx', rules: ['native-element'], reason: 'interactive mock of the client mobile app: its controls reproduce the app, not the admin' },
 ];
 
 export function allowed(file: string, rule: string): boolean {

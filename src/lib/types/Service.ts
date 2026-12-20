@@ -14,6 +14,8 @@ export class Service {
   product_cost: number;
   category_id: string | null;
   description: string | null;
+  /** Public URL of the photo shown in the client app; null when none. */
+  imageUrl: string | null;
   archived_at: string | null;
   /** When true, the service appears in the public booking catalog. */
   bookable_online: boolean;
@@ -27,6 +29,7 @@ export class Service {
     this.product_cost = row.product_cost;
     this.category_id = row.category_id;
     this.description = row.description;
+    this.imageUrl = row.imageUrl;
     this.archived_at = row.archived_at;
     this.bookable_online = row.bookable_online;
   }

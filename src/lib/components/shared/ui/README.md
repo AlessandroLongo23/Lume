@@ -35,6 +35,7 @@ Three layers, each built only from the one below:
 | Date / number / comune | `forms/DateField`, `forms/NumberInput`, `ComuneAutocomplete` | |
 | Choose between 2–4 options inline | `ToggleButton` (segmented) or `forms/OptionGroup` (cards with icon + hint) | buttons with a selected class |
 | A setting that is on/off, with title and description | `forms/SwitchRow` | a flex row with a `Switch` |
+| Upload, replace or remove one photo, previewed in its crop | `forms/PhotoField` (salon photos go through `uploadSalonMedia` in `src/lib/media/`) | a hidden file input with buttons by hand |
 | A checkbox with its text (a title and description, or a statement with links such as an acceptance) | `forms/CheckboxRow` | a `<label>` around a `Checkbox` |
 | Bare on/off | `Switch`; multiple choice `forms/Checkbox` | `type="checkbox"` |
 | Page-level sections (a count per tab: `TabButton count`) | `Tabs` → `TabBar` + `TabButton` | `border-b-2` buttons |

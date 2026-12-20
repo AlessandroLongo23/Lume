@@ -15,6 +15,10 @@ export class Product {
   stock_quantity: number;
   min_threshold: number;
   quantity_ml: number | null;
+  /** Shown on the product page of the client app. */
+  description: string | null;
+  /** Public URL of the photo shown in the client app; null when none. */
+  imageUrl: string | null;
   archived_at: string | null;
   total_purchased: number;
   total_sold: number;
@@ -33,6 +37,8 @@ export class Product {
     this.stock_quantity = row.stock_quantity;
     this.min_threshold = row.min_threshold;
     this.quantity_ml = row.quantity_ml;
+    this.description = row.description;
+    this.imageUrl = row.imageUrl;
     this.archived_at = row.archived_at;
     this.total_purchased = 'total_purchased' in row ? row.total_purchased : 0;
     this.total_sold = 'total_sold' in row ? row.total_sold : 0;

@@ -169,7 +169,7 @@ export default function OperatorDetailPage() {
       <div className="flex flex-col">
         <DetailHero
           onBack={() => router.push('/admin/operatori')}
-          avatar={<HeroAvatar initials={initials} />}
+          avatar={<HeroAvatar initials={initials} photoUrl={operator.avatar_url} />}
           title={`${operator.firstName} ${operator.lastName}`}
           chips={
             <>

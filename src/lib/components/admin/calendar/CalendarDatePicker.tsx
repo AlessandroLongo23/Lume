@@ -53,7 +53,9 @@ export function CalendarDatePicker({
 
   return (
     <>
-      {/* The toolbar's date title: a ghost button at title size, pressed while the picker is open. */}
+      {/* The toolbar's date title: a ghost button at title size, pressed while the picker is open.
+          From lg up it sits between the arrows at a fixed width (the longest day label,
+          "Mercoledì, 30 settembre 2026"), so the arrows stay put while you step through days. */}
       <Button
         ref={triggerRef}
         variant="ghost"
@@ -61,7 +63,7 @@ export function CalendarDatePicker({
         onClick={toggle}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="px-2 -mx-0.5 shrink min-w-0 justify-start overflow-hidden text-base sm:text-lg tracking-tight text-[var(--lume-text)] select-none"
+        className="px-2 -mx-0.5 shrink min-w-0 justify-center lg:w-72 overflow-hidden text-base sm:text-lg tracking-tight text-[var(--lume-text)] select-none"
       >
         {shortLabel ? (
           <>

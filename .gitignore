@@ -68,3 +68,9 @@ supabase/.temp/
 # edl-docs (component docs, see edl-docs/)
 /edl-docs/node_modules
 /edl-docs/edl-docs-static
+
+# Local Supabase copy (scripts/dev-local-db.sh, supabase/local/*.py)
+/.next-local/
+supabase/local/prod_schema.json
+supabase/local/prod_schema.sql
+supabase/local/__pycache__/

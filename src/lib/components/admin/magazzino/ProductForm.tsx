@@ -5,6 +5,7 @@ import { NumberInput } from '@/lib/components/shared/ui/forms/NumberInput';
 import { Field } from '@/lib/components/shared/ui/forms/Field';
 import { FormInput } from '@/lib/components/shared/ui/forms/FormInput';
 import { SwitchRow } from '@/lib/components/shared/ui/forms/SwitchRow';
+import { TextArea } from '@/lib/components/shared/ui/forms/TextArea';
 import { useProductCategoriesStore } from '@/lib/stores/product_categories';
 import { useManufacturersStore } from '@/lib/stores/manufacturers';
 import { useSuppliersStore } from '@/lib/stores/suppliers';
@@ -20,6 +21,7 @@ export interface ProductFormValue {
   stock_quantity: number;
   min_threshold: number;
   quantity_ml: number | null;
+  description: string;
 }
 
 export type ProductFormErrors = Partial<Record<'name' | 'price', string>>;
@@ -42,6 +44,7 @@ export const emptyProductForm = (): ProductFormValue => ({
   stock_quantity: 0,
   min_threshold: 0,
   quantity_ml: null,
+  description: '',
 });
 
 
@@ -146,6 +149,14 @@ export function ProductForm({ value, onChange, errors, trackInventory = false }:
           )}
         </Field>
       )}
+
+      <TextArea
+        label="Descrizione"
+        hint="La leggono i clienti nella pagina del prodotto dell'app, quando è in vendita."
+        rows={3}
+        value={value.description}
+        onChange={(e) => set('description', e.target.value)}
+      />
 
       {trackInventory && (
         <div className="flex flex-col gap-4 pt-2 border-t border-line" data-tour="product-stock-section">

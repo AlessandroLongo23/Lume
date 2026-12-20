@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { TextButton, TextLink } from '@/lib/components/shared/ui/TextLink';
 import { Cookie } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -16,12 +17,15 @@ export function CookieConsentBanner() {
   const customizeOpen = useCookieConsentStore((s) => s.customizeOpen);
   const hydrate = useCookieConsentStore((s) => s.hydrate);
   const reduceMotion = useReducedMotion();
+  const pathname = usePathname();
 
   useEffect(() => {
     hydrate();
   }, [hydrate]);
 
   if (!hydrated) return null;
+  // The client-app preview fills the phone screen and loads no analytics, so it asks for nothing.
+  if (pathname?.startsWith('/anteprima/')) return null;
 
   return (
     <Portal>

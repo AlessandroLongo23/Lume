@@ -45,6 +45,7 @@ export function ProductModal({ isOpen, onClose, trackInventory }: ProductModalPr
       is_for_retail: form.is_for_retail,
       sell_price: form.is_for_retail && form.sell_price !== null ? form.sell_price : null,
       quantity_ml: form.quantity_ml,
+      description: form.description.trim() || null,
       stock_quantity: trackInventory ? Number(form.stock_quantity) : 0,
       min_threshold: trackInventory ? Number(form.min_threshold) : 0,
     };

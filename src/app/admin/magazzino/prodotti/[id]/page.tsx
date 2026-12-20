@@ -24,6 +24,13 @@ import {
 import { DeleteProductModal } from '@/lib/components/admin/magazzino/DeleteProductModal';
 import { ProductForm, emptyProductForm, type ProductFormValue, type ProductFormErrors } from '@/lib/components/admin/magazzino/ProductForm';
 import { EmptyState } from '@/lib/components/shared/ui/EmptyState';
+import { PhotoField } from '@/lib/components/shared/ui/forms/PhotoField';
+import { StatusDot } from '@/lib/components/shared/ui/StatusDot';
+import { useSubscriptionStore } from '@/lib/stores/subscription';
+import { canManageSalon } from '@/lib/auth/roles';
+import { TextButton } from '@/lib/components/shared/ui/TextLink';
+import { uploadSalonMedia, removeSalonMedia } from '@/lib/media/uploadSalonMedia';
+import { withPatch } from '@/lib/types/withPatch';
 import type { Product } from '@/lib/types/Product';
 import { formatCurrency } from '@/lib/utils/format';
 
@@ -43,7 +50,15 @@ function productToDraft(product: Product): ProductFormValue {
     stock_quantity: product.stock_quantity ?? 0,
     min_threshold: product.min_threshold ?? 0,
     quantity_ml: product.quantity_ml ?? null,
+    description: product.description ?? '',
   };
+}
+
+/** Photo changes are saved on pick, outside edit mode: patch the store row in place. */
+function patchProductLocal(id: string, patch: Partial<Product>) {
+  useProductsStore.setState((s) => ({
+    products: s.products.map((p) => (p.id === id ? withPatch(p, patch) : p)),
+  }));
 }
 
 export default function ProductDetailPage() {
@@ -56,6 +71,8 @@ export default function ProductDetailPage() {
   const archiveProduct = useProductsStore((s) => s.archiveProduct);
   const restoreProduct = useProductsStore((s) => s.restoreProduct);
   const fetchProducts = useProductsStore((s) => s.fetchProducts);
+  // Photos go through /api/settings/media, which only owners and admins may call.
+  const canEditMedia = canManageSalon(useSubscriptionStore((s) => s.role));
   const categories = useProductCategoriesStore((s) => s.product_categories);
   const manufacturers = useManufacturersStore((s) => s.manufacturers);
   const suppliers = useSuppliersStore((s) => s.suppliers);
@@ -84,7 +101,7 @@ export default function ProductDetailPage() {
   const isDirty = useMemo(() => {
     if (!isEditing || !product) return false;
     const baseline = productToDraft(product);
-    const keys: (keyof ProductFormValue)[] = ['name', 'manufacturer_id', 'product_category_id', 'supplier_id', 'price', 'sell_price', 'is_for_retail', 'stock_quantity', 'min_threshold', 'quantity_ml'];
+    const keys: (keyof ProductFormValue)[] = ['name', 'manufacturer_id', 'product_category_id', 'supplier_id', 'price', 'sell_price', 'is_for_retail', 'stock_quantity', 'min_threshold', 'quantity_ml', 'description'];
     return keys.some((k) => draft[k] !== baseline[k]);
   }, [isEditing, draft, product]);
 
@@ -182,6 +199,7 @@ export default function ProductDetailPage() {
       is_for_retail: draft.is_for_retail,
       sell_price: draft.is_for_retail && draft.sell_price !== null ? draft.sell_price : null,
       quantity_ml: draft.quantity_ml,
+      description: draft.description.trim() || null,
       stock_quantity: trackInventory ? Number(draft.stock_quantity) : 0,
       min_threshold: trackInventory ? Number(draft.min_threshold) : 0,
     };
@@ -258,6 +276,27 @@ export default function ProductDetailPage() {
   const marginPct = margin !== null && product.sell_price ? Math.round((margin / product.sell_price) * 100) : null;
   const marginTone = marginPct === null ? 'neutral' : marginPct >= 50 ? 'success' : marginPct >= 25 ? 'info' : marginPct >= 0 ? 'warning' : 'danger';
 
+  const productPhoto = (size: 'compact' | 'large') => (
+    <PhotoField
+      shape="square"
+      size={size}
+      url={product.imageUrl}
+      alt={product.name}
+      disabled={product.isArchived || !canEditMedia}
+      hint="Quadrata, meglio su sfondo chiaro. Si salva appena la scegli."
+      onUpload={async (file) => {
+        const url = await uploadSalonMedia('product', file, product.id);
+        patchProductLocal(product.id, { imageUrl: url });
+        messagePopup.getState().success('Foto caricata');
+      }}
+      onRemove={async () => {
+        await removeSalonMedia('product', product.id);
+        patchProductLocal(product.id, { imageUrl: null });
+        messagePopup.getState().success('Foto rimossa');
+      }}
+    />
+  );
+
   return (
     <>
       <DeleteProductModal isOpen={showDelete} onClose={() => setShowDelete(false)} selectedProduct={product} />
@@ -277,7 +316,7 @@ export default function ProductDetailPage() {
       <div className="flex flex-col">
         <DetailHero
           onBack={handleBack}
-          avatar={<HeroIconTile icon={FlaskConical} />}
+          avatar={<HeroIconTile icon={FlaskConical} photoUrl={product.imageUrl} />}
           title={product.name}
           chips={
             <>
@@ -328,9 +367,14 @@ export default function ProductDetailPage() {
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: DURATION.base, ease: 'easeOut' }}
               >
-                <DetailSection label="Modifica prodotto">
-                  <ProductForm value={draft} onChange={setDraft} errors={errors} trackInventory={trackInventory} />
-                </DetailSection>
+                <div className="flex flex-col gap-12">
+                  <DetailSection label="Modifica prodotto">
+                    <ProductForm value={draft} onChange={setDraft} errors={errors} trackInventory={trackInventory} />
+                  </DetailSection>
+                  <DetailSection index={1} label="Foto">
+                    {productPhoto('compact')}
+                  </DetailSection>
+                </div>
               </motion.div>
             ) : (
               <motion.div
@@ -341,7 +385,51 @@ export default function ProductDetailPage() {
                 transition={{ duration: DURATION.base, ease: 'easeOut' }}
                 className="flex flex-col gap-12"
               >
-                <DetailSection index={0} label="Inventario">
+                <DetailSection index={0} label={product.is_for_retail ? "Nell'app clienti" : 'Foto e descrizione'}>
+                  <div className="grid grid-cols-1 gap-8 sm:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] sm:items-start">
+                    {productPhoto('large')}
+                    <div className="flex flex-col gap-5 min-w-0">
+                      {product.is_for_retail ? (
+                        <div className="flex flex-col gap-1">
+                          <p className="text-sm text-[var(--lume-text-secondary)]">Prezzo per i clienti</p>
+                          <p className="text-3xl font-medium tracking-tight tabular-nums text-[var(--lume-text)]">
+                            {formatEur(product.sell_price)}
+                          </p>
+                          {trackInventory && (
+                            <StatusDot tone={isOut ? 'danger' : 'success'} className="mt-1">
+                              {isOut ? "Esaurito: nell'app appare non disponibile" : 'Disponibile'}
+                            </StatusDot>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-1">
+                          <StatusDot tone="neutral">Non in vendita</StatusDot>
+                          <p className="text-sm text-[var(--lume-text-secondary)]">
+                            L&apos;app clienti mostra solo i prodotti destinati alla rivendita. Foto e descrizione restano pronte per quando lo metti in vendita.
+                          </p>
+                        </div>
+                      )}
+                      <div className="flex flex-col gap-2 border-t border-line pt-5">
+                        <p className="text-sm text-[var(--lume-text-secondary)]">Descrizione</p>
+                        {product.description?.trim() ? (
+                          <p className="text-[var(--lume-text)] whitespace-pre-wrap leading-relaxed">{product.description}</p>
+                        ) : (
+                          <p className="text-sm text-[var(--lume-text-secondary)]">
+                            Nessuna descrizione: i clienti la leggono nella pagina del prodotto.
+                            {canEditMedia && (
+                              <>
+                                {' '}
+                                <TextButton onClick={handleEnterEdit}>Aggiungila</TextButton>
+                              </>
+                            )}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </DetailSection>
+
+                <DetailSection index={1} label="Inventario">
                   <div className={`grid grid-cols-1 ${trackInventory ? 'sm:grid-cols-3' : product.is_for_retail ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3`}>
                     {trackInventory && (
                       <StatTile
@@ -365,7 +453,7 @@ export default function ProductDetailPage() {
                   </div>
                 </DetailSection>
 
-                <DetailSection index={1} label="Dettagli">
+                <DetailSection index={2} label="Dettagli">
                   <dl className="divide-y divide-line border-y border-line">
                     <DefRow label="Categoria" value={category?.name ?? '—'} />
                     <DefRow label="Marca" value={manufacturer?.name ?? '—'} />

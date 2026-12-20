@@ -333,6 +333,7 @@ export function Calendar() {
             onSelectUnavailability={handleSelectUnavailability}
             getScheduleFor={getScheduleFor}
             gridBounds={gridBounds}
+            onDayClick={handleDayClick}
           />
         )}
 

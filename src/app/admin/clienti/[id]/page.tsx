@@ -29,6 +29,7 @@ import { DeleteClientModal } from '@/lib/components/admin/clients/DeleteClientMo
 import { ClientForm, validateBirthDate, type ClientFormValue, type ClientFormErrors } from '@/lib/components/admin/clients/ClientForm';
 import { TreatmentHistory } from '@/lib/components/admin/clients/TreatmentHistory';
 import { FicheHistory } from '@/lib/components/admin/clients/FicheHistory';
+import { ClientAppAccess } from '@/lib/components/admin/clients/ClientAppAccess';
 import { EmptyState } from '@/lib/components/shared/ui/EmptyState';
 import type { Client } from '@/lib/types/Client';
 
@@ -466,7 +467,11 @@ export default function ClientDetailPage() {
                   <OnlineBookingToggle client={client} setClient={setClient} />
                 </DetailSection>
 
-                <DetailSection index={5} label="Note" dataTour="cliente-note">
+                <DetailSection index={5} label="App Lume">
+                  <ClientAppAccess client={client} />
+                </DetailSection>
+
+                <DetailSection index={6} label="Note" dataTour="cliente-note">
                   {client.note ? (
                     <p className="text-sm text-[var(--lume-text)] whitespace-pre-wrap leading-relaxed max-w-prose">
                       {client.note}

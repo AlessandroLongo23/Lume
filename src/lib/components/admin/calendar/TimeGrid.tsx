@@ -120,8 +120,10 @@ export function TimeGrid({ columns, date, renderSlot, startHour, endHour, schedu
           ))}
         </div>
 
-        {/* Top breathing room so the first hour label is not clipped by the header. */}
-        <div className="pt-2">
+        {/* Breathing room above and below the rows, so neither the first hour
+            label nor a block's resize tab (10px past its edge, FicheBlock) is
+            clipped by the header or the end of the scroll area. */}
+        <div className="pt-3 pb-3">
           {/* Time rows — `isolate` creates a stacking context so blocks and the
               now-line can layer relative to each other while staying below the
               sticky operator header above. */}

@@ -21,6 +21,13 @@ import {
 import { DeleteServiceModal } from '@/lib/components/admin/services/DeleteServiceModal';
 import { ServiceForm, type ServiceFormValue, type ServiceFormErrors } from '@/lib/components/admin/services/ServiceForm';
 import { EmptyState } from '@/lib/components/shared/ui/EmptyState';
+import { PhotoField } from '@/lib/components/shared/ui/forms/PhotoField';
+import { StatusDot } from '@/lib/components/shared/ui/StatusDot';
+import { TextButton, TextLink } from '@/lib/components/shared/ui/TextLink';
+import { useSubscriptionStore } from '@/lib/stores/subscription';
+import { canManageSalon } from '@/lib/auth/roles';
+import { uploadSalonMedia, removeSalonMedia } from '@/lib/media/uploadSalonMedia';
+import { withPatch } from '@/lib/types/withPatch';
 import type { Service } from '@/lib/types/Service';
 import { formatCurrency } from '@/lib/utils/format';
 
@@ -44,6 +51,13 @@ function serviceToDraft(service: Service): ServiceFormValue {
   };
 }
 
+/** Photo changes are saved on pick, outside edit mode: patch the store row in place. */
+function patchServiceLocal(id: string, patch: Partial<Service>) {
+  useServicesStore.setState((s) => ({
+    services: s.services.map((sv) => (sv.id === id ? withPatch(sv, patch) : sv)),
+  }));
+}
+
 export default function ServiceDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -54,6 +68,8 @@ export default function ServiceDetailPage() {
   const archiveService = useServicesStore((s) => s.archiveService);
   const restoreService = useServicesStore((s) => s.restoreService);
   const categories = useServiceCategoriesStore((s) => s.service_categories);
+  // Photos go through /api/settings/media, which only owners and admins may call.
+  const canEditMedia = canManageSalon(useSubscriptionStore((s) => s.role));
 
   const [service, setService] = useState<Service | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -217,6 +233,31 @@ export default function ServiceDetailPage() {
   const marginPct = service.price ? Math.round((margin / service.price) * 100) : 0;
   const marginTone = marginPct >= 70 ? 'success' : marginPct >= 40 ? 'info' : marginPct >= 0 ? 'warning' : 'danger';
 
+  const servicePhoto = (size: 'compact' | 'large') => (
+    <PhotoField
+      shape="portrait"
+      size={size}
+      url={service.imageUrl}
+      alt={service.name}
+      disabled={service.isArchived || !canEditMedia}
+      hint={
+        size === 'large'
+          ? 'Verticale, con il nome del servizio sopra. Meglio il risultato del lavoro. Si salva appena la scegli.'
+          : "Nell'app appare in verticale, con il nome del servizio sopra la foto. Meglio il risultato del lavoro. Si salva appena la scegli."
+      }
+      onUpload={async (file) => {
+        const url = await uploadSalonMedia('service', file, service.id);
+        patchServiceLocal(service.id, { imageUrl: url });
+        messagePopup.getState().success('Foto caricata');
+      }}
+      onRemove={async () => {
+        await removeSalonMedia('service', service.id);
+        patchServiceLocal(service.id, { imageUrl: null });
+        messagePopup.getState().success('Foto rimossa');
+      }}
+    />
+  );
+
   return (
     <>
       <DeleteServiceModal
@@ -241,7 +282,7 @@ export default function ServiceDetailPage() {
       <div className="flex flex-col">
         <DetailHero
           onBack={handleBack}
-          avatar={<HeroIconTile icon={Scissors} />}
+          avatar={<HeroIconTile icon={Scissors} photoUrl={service.imageUrl} />}
           title={service.name}
           chips={
             <>
@@ -281,9 +322,14 @@ export default function ServiceDetailPage() {
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: DURATION.base, ease: 'easeOut' }}
               >
-                <DetailSection label="Modifica servizio">
-                  <ServiceForm value={draft} onChange={setDraft} errors={errors} />
-                </DetailSection>
+                <div className="flex flex-col gap-12">
+                  <DetailSection label="Modifica servizio">
+                    <ServiceForm value={draft} onChange={setDraft} errors={errors} />
+                  </DetailSection>
+                  <DetailSection index={1} label="Foto">
+                    {servicePhoto('compact')}
+                  </DetailSection>
+                </div>
               </motion.div>
             ) : (
               <motion.div
@@ -294,7 +340,51 @@ export default function ServiceDetailPage() {
                 transition={{ duration: DURATION.base, ease: 'easeOut' }}
                 className="flex flex-col gap-12"
               >
-                <DetailSection index={0} label="Economics">
+                <DetailSection index={0} label="Nell'app clienti">
+                  <div className="grid grid-cols-1 gap-8 sm:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] sm:items-start">
+                    {servicePhoto('large')}
+                    <div className="flex flex-col gap-5 min-w-0">
+                      <div className="flex flex-col gap-1">
+                        <p className="text-sm text-[var(--lume-text-secondary)]">Prezzo per i clienti</p>
+                        <p className="text-3xl font-medium tracking-tight tabular-nums text-[var(--lume-text)]">
+                          {formatCurrency(service.price ?? 0)}
+                        </p>
+                        <p className="text-sm text-[var(--lume-text-secondary)]">{formatDuration(service.duration)}</p>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        {service.bookable_online ? (
+                          <StatusDot tone="success">Prenotabile dall&apos;app</StatusDot>
+                        ) : (
+                          <>
+                            <StatusDot tone="neutral">Non prenotabile online</StatusDot>
+                            <p className="text-sm text-[var(--lume-text-secondary)]">
+                              I clienti lo vedono nel listino ma non possono prenotarlo dall&apos;app.{' '}
+                              <TextLink href="/admin/impostazioni/salone/prenotazioni">Prenotazioni online</TextLink>
+                            </p>
+                          </>
+                        )}
+                      </div>
+                      <div className="flex flex-col gap-2 border-t border-line pt-5">
+                        <p className="text-sm text-[var(--lume-text-secondary)]">Descrizione</p>
+                        {service.description?.trim() ? (
+                          <p className="text-[var(--lume-text)] whitespace-pre-wrap leading-relaxed">{service.description}</p>
+                        ) : (
+                          <p className="text-sm text-[var(--lume-text-secondary)]">
+                            Nessuna descrizione: i clienti la leggono nella pagina del servizio.
+                            {canEditMedia && !service.isArchived && (
+                              <>
+                                {' '}
+                                <TextButton onClick={handleEnterEdit}>Aggiungila</TextButton>
+                              </>
+                            )}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </DetailSection>
+
+                <DetailSection index={1} label="Economics">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <StatTile label="Durata" value={formatDuration(service.duration)} />
                     <StatTile label="Prezzo" value={formatCurrency(service.price ?? 0)} />
@@ -305,18 +395,6 @@ export default function ServiceDetailPage() {
                       hint={service.product_cost > 0 ? `Costo prodotti: ${formatCurrency(service.product_cost)}` : undefined}
                     />
                   </div>
-                </DetailSection>
-
-                <DetailSection index={1} label="Descrizione">
-                  {service.description?.trim() ? (
-                    <p className="text-[var(--lume-text)] whitespace-pre-wrap leading-relaxed">
-                      {service.description}
-                    </p>
-                  ) : (
-                    <p className="text-sm text-[var(--lume-text-muted)] italic">
-                      Nessuna descrizione
-                    </p>
-                  )}
                 </DetailSection>
               </motion.div>
             )}

@@ -28,6 +28,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The client app has its own Expo lint config (mobile/: npx expo lint).
+    "mobile/**",
+    ".next-local/**",
   ]),
 ]);
 

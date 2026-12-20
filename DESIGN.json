@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-05-01T00:00:00.000Z",
+  "generatedAt": "2026-11-11T15:12:54.349Z",
   "title": "Design System: Lume",
   "extensions": {
     "colorMeta": {
@@ -8,6 +8,60 @@
         "role": "primary",
         "displayName": "Lamplight Indigo",
         "canonical": "oklch(0.620 0.190 275)",
+        "tonalRamp": [
+          "oklch(0.220 0.080 275)",
+          "oklch(0.320 0.120 275)",
+          "oklch(0.390 0.160 275)",
+          "oklch(0.470 0.190 275)",
+          "oklch(0.540 0.210 275)",
+          "oklch(0.620 0.190 275)",
+          "oklch(0.710 0.160 275)",
+          "oklch(0.790 0.120 275)",
+          "oklch(0.870 0.080 275)",
+          "oklch(0.930 0.040 275)",
+          "oklch(0.970 0.020 275)"
+        ]
+      },
+      "lamplight-indigo-hover": {
+        "role": "primary",
+        "displayName": "Lamplight Indigo Hover",
+        "canonical": "oklch(0.540 0.210 275)",
+        "tonalRamp": [
+          "oklch(0.220 0.080 275)",
+          "oklch(0.320 0.120 275)",
+          "oklch(0.390 0.160 275)",
+          "oklch(0.470 0.190 275)",
+          "oklch(0.540 0.210 275)",
+          "oklch(0.620 0.190 275)",
+          "oklch(0.710 0.160 275)",
+          "oklch(0.790 0.120 275)",
+          "oklch(0.870 0.080 275)",
+          "oklch(0.930 0.040 275)",
+          "oklch(0.970 0.020 275)"
+        ]
+      },
+      "lamplight-indigo-active": {
+        "role": "primary",
+        "displayName": "Lamplight Indigo Active",
+        "canonical": "oklch(0.470 0.190 275)",
+        "tonalRamp": [
+          "oklch(0.220 0.080 275)",
+          "oklch(0.320 0.120 275)",
+          "oklch(0.390 0.160 275)",
+          "oklch(0.470 0.190 275)",
+          "oklch(0.540 0.210 275)",
+          "oklch(0.620 0.190 275)",
+          "oklch(0.710 0.160 275)",
+          "oklch(0.790 0.120 275)",
+          "oklch(0.870 0.080 275)",
+          "oklch(0.930 0.040 275)",
+          "oklch(0.970 0.020 275)"
+        ]
+      },
+      "lamplight-indigo-soft": {
+        "role": "primary",
+        "displayName": "Lamplight Indigo Soft",
+        "canonical": "oklch(0.970 0.020 275)",
         "tonalRamp": [
           "oklch(0.220 0.080 275)",
           "oklch(0.320 0.120 275)",
@@ -40,9 +94,27 @@
           "oklch(0.980 0.020 80)"
         ]
       },
+      "brass-amber-soft": {
+        "role": "secondary",
+        "displayName": "Brass Amber Soft",
+        "canonical": "oklch(0.980 0.020 80)",
+        "tonalRamp": [
+          "oklch(0.260 0.055 80)",
+          "oklch(0.380 0.080 80)",
+          "oklch(0.470 0.105 80)",
+          "oklch(0.580 0.130 80)",
+          "oklch(0.690 0.150 80)",
+          "oklch(0.785 0.160 80)",
+          "oklch(0.830 0.150 80)",
+          "oklch(0.870 0.125 80)",
+          "oklch(0.915 0.090 80)",
+          "oklch(0.955 0.050 80)",
+          "oklch(0.980 0.020 80)"
+        ]
+      },
       "graphite-50": {
         "role": "neutral",
-        "displayName": "Graphite (Cool, hue 265)",
+        "displayName": "Graphite 50 (shell)",
         "canonical": "oklch(0.985 0.002 265)",
         "tonalRamp": [
           "oklch(0.106 0.004 265)",
@@ -58,30 +130,312 @@
           "oklch(0.985 0.002 265)"
         ]
       },
+      "graphite-100": {
+        "role": "neutral",
+        "displayName": "Graphite 100 (surface)",
+        "canonical": "oklch(0.967 0.003 265)",
+        "tonalRamp": [
+          "oklch(0.106 0.004 265)",
+          "oklch(0.171 0.005 265)",
+          "oklch(0.234 0.007 265)",
+          "oklch(0.341 0.010 265)",
+          "oklch(0.421 0.011 265)",
+          "oklch(0.538 0.011 265)",
+          "oklch(0.692 0.010 265)",
+          "oklch(0.847 0.006 265)",
+          "oklch(0.902 0.005 265)",
+          "oklch(0.967 0.003 265)",
+          "oklch(0.985 0.002 265)"
+        ]
+      },
+      "graphite-200": {
+        "role": "neutral",
+        "displayName": "Graphite 200 (border)",
+        "canonical": "oklch(0.902 0.005 265)",
+        "tonalRamp": [
+          "oklch(0.106 0.004 265)",
+          "oklch(0.171 0.005 265)",
+          "oklch(0.234 0.007 265)",
+          "oklch(0.341 0.010 265)",
+          "oklch(0.421 0.011 265)",
+          "oklch(0.538 0.011 265)",
+          "oklch(0.692 0.010 265)",
+          "oklch(0.847 0.006 265)",
+          "oklch(0.902 0.005 265)",
+          "oklch(0.967 0.003 265)",
+          "oklch(0.985 0.002 265)"
+        ]
+      },
+      "graphite-400": {
+        "role": "neutral",
+        "displayName": "Graphite 400 (muted text)",
+        "canonical": "oklch(0.692 0.010 265)",
+        "tonalRamp": [
+          "oklch(0.106 0.004 265)",
+          "oklch(0.171 0.005 265)",
+          "oklch(0.234 0.007 265)",
+          "oklch(0.341 0.010 265)",
+          "oklch(0.421 0.011 265)",
+          "oklch(0.538 0.011 265)",
+          "oklch(0.692 0.010 265)",
+          "oklch(0.847 0.006 265)",
+          "oklch(0.902 0.005 265)",
+          "oklch(0.967 0.003 265)",
+          "oklch(0.985 0.002 265)"
+        ]
+      },
+      "graphite-600": {
+        "role": "neutral",
+        "displayName": "Graphite 600 (secondary text)",
+        "canonical": "oklch(0.421 0.011 265)",
+        "tonalRamp": [
+          "oklch(0.106 0.004 265)",
+          "oklch(0.171 0.005 265)",
+          "oklch(0.234 0.007 265)",
+          "oklch(0.341 0.010 265)",
+          "oklch(0.421 0.011 265)",
+          "oklch(0.538 0.011 265)",
+          "oklch(0.692 0.010 265)",
+          "oklch(0.847 0.006 265)",
+          "oklch(0.902 0.005 265)",
+          "oklch(0.967 0.003 265)",
+          "oklch(0.985 0.002 265)"
+        ]
+      },
+      "graphite-900": {
+        "role": "neutral",
+        "displayName": "Graphite 900 (scrim and shadow source)",
+        "canonical": "oklch(0.171 0.005 265)",
+        "tonalRamp": [
+          "oklch(0.106 0.004 265)",
+          "oklch(0.171 0.005 265)",
+          "oklch(0.234 0.007 265)",
+          "oklch(0.341 0.010 265)",
+          "oklch(0.421 0.011 265)",
+          "oklch(0.538 0.011 265)",
+          "oklch(0.692 0.010 265)",
+          "oklch(0.847 0.006 265)",
+          "oklch(0.902 0.005 265)",
+          "oklch(0.967 0.003 265)",
+          "oklch(0.985 0.002 265)"
+        ]
+      },
+      "graphite-950": {
+        "role": "neutral",
+        "displayName": "Graphite 950 (text)",
+        "canonical": "oklch(0.106 0.004 265)",
+        "tonalRamp": [
+          "oklch(0.106 0.004 265)",
+          "oklch(0.171 0.005 265)",
+          "oklch(0.234 0.007 265)",
+          "oklch(0.341 0.010 265)",
+          "oklch(0.421 0.011 265)",
+          "oklch(0.538 0.011 265)",
+          "oklch(0.692 0.010 265)",
+          "oklch(0.847 0.006 265)",
+          "oklch(0.902 0.005 265)",
+          "oklch(0.967 0.003 265)",
+          "oklch(0.985 0.002 265)"
+        ]
+      },
+      "pure-white": {
+        "role": "neutral",
+        "displayName": "Pure White",
+        "canonical": "#FFFFFF"
+      },
+      "pure-black": {
+        "role": "neutral",
+        "displayName": "Pure Black",
+        "canonical": "oklch(0 0 0)"
+      },
+      "overlay-hover": {
+        "role": "neutral",
+        "displayName": "Overlay Hover (text at 4%, 6% dark)",
+        "canonical": "color-mix(in oklab, oklch(0.106 0.004 265) 4%, transparent)"
+      },
+      "overlay-active": {
+        "role": "neutral",
+        "displayName": "Overlay Active (text at 7%, 10% dark)",
+        "canonical": "color-mix(in oklab, oklch(0.106 0.004 265) 7%, transparent)"
+      },
+      "overlay-strong": {
+        "role": "neutral",
+        "displayName": "Overlay Strong (text at 10%, 14% dark)",
+        "canonical": "color-mix(in oklab, oklch(0.106 0.004 265) 10%, transparent)"
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line (text at 8%)",
+        "canonical": "color-mix(in oklab, oklch(0.106 0.004 265) 8%, transparent)"
+      },
+      "edge": {
+        "role": "neutral",
+        "displayName": "Edge (text at 12%)",
+        "canonical": "color-mix(in oklab, oklch(0.106 0.004 265) 12%, transparent)"
+      },
+      "edge-hover": {
+        "role": "neutral",
+        "displayName": "Edge Hover (text at 22%)",
+        "canonical": "color-mix(in oklab, oklch(0.106 0.004 265) 22%, transparent)"
+      },
       "midnight-shell": {
         "role": "neutral",
-        "displayName": "Midnight (Indigo-tinted graphite, dark mode)",
+        "displayName": "Midnight Shell",
         "canonical": "oklch(0.148 0.007 265)",
         "tonalRamp": [
-          "oklch(0.105 0.005 265)",
           "oklch(0.148 0.007 265)",
           "oklch(0.192 0.008 265)",
+          "oklch(0.210 0.006 285.885)",
           "oklch(0.232 0.009 265)",
+          "oklch(0.285 0.010 265)",
           "oklch(0.295 0.010 265)",
-          "oklch(0.355 0.011 265)",
           "oklch(0.605 0.012 265)",
           "oklch(0.780 0.010 265)",
           "oklch(0.965 0.004 265)"
         ]
       },
+      "midnight-surface": {
+        "role": "neutral",
+        "displayName": "Midnight Surface",
+        "canonical": "oklch(0.192 0.008 265)",
+        "tonalRamp": [
+          "oklch(0.148 0.007 265)",
+          "oklch(0.192 0.008 265)",
+          "oklch(0.210 0.006 285.885)",
+          "oklch(0.232 0.009 265)",
+          "oklch(0.285 0.010 265)",
+          "oklch(0.295 0.010 265)",
+          "oklch(0.605 0.012 265)",
+          "oklch(0.780 0.010 265)",
+          "oklch(0.965 0.004 265)"
+        ]
+      },
+      "midnight-panel": {
+        "role": "neutral",
+        "displayName": "Midnight Panel",
+        "canonical": "oklch(0.210 0.006 285.885)",
+        "tonalRamp": [
+          "oklch(0.148 0.007 265)",
+          "oklch(0.192 0.008 265)",
+          "oklch(0.210 0.006 285.885)",
+          "oklch(0.232 0.009 265)",
+          "oklch(0.285 0.010 265)",
+          "oklch(0.295 0.010 265)",
+          "oklch(0.605 0.012 265)",
+          "oklch(0.780 0.010 265)",
+          "oklch(0.965 0.004 265)"
+        ]
+      },
+      "midnight-raised": {
+        "role": "neutral",
+        "displayName": "Midnight Raised",
+        "canonical": "oklch(0.232 0.009 265)",
+        "tonalRamp": [
+          "oklch(0.148 0.007 265)",
+          "oklch(0.192 0.008 265)",
+          "oklch(0.210 0.006 285.885)",
+          "oklch(0.232 0.009 265)",
+          "oklch(0.285 0.010 265)",
+          "oklch(0.295 0.010 265)",
+          "oklch(0.605 0.012 265)",
+          "oklch(0.780 0.010 265)",
+          "oklch(0.965 0.004 265)"
+        ]
+      },
+      "midnight-hover": {
+        "role": "neutral",
+        "displayName": "Midnight Hover",
+        "canonical": "oklch(0.285 0.010 265)",
+        "tonalRamp": [
+          "oklch(0.148 0.007 265)",
+          "oklch(0.192 0.008 265)",
+          "oklch(0.210 0.006 285.885)",
+          "oklch(0.232 0.009 265)",
+          "oklch(0.285 0.010 265)",
+          "oklch(0.295 0.010 265)",
+          "oklch(0.605 0.012 265)",
+          "oklch(0.780 0.010 265)",
+          "oklch(0.965 0.004 265)"
+        ]
+      },
+      "midnight-border": {
+        "role": "neutral",
+        "displayName": "Midnight Border",
+        "canonical": "oklch(0.295 0.010 265)",
+        "tonalRamp": [
+          "oklch(0.148 0.007 265)",
+          "oklch(0.192 0.008 265)",
+          "oklch(0.210 0.006 285.885)",
+          "oklch(0.232 0.009 265)",
+          "oklch(0.285 0.010 265)",
+          "oklch(0.295 0.010 265)",
+          "oklch(0.605 0.012 265)",
+          "oklch(0.780 0.010 265)",
+          "oklch(0.965 0.004 265)"
+        ]
+      },
+      "midnight-text": {
+        "role": "neutral",
+        "displayName": "Midnight Text",
+        "canonical": "oklch(0.965 0.004 265)",
+        "tonalRamp": [
+          "oklch(0.148 0.007 265)",
+          "oklch(0.192 0.008 265)",
+          "oklch(0.210 0.006 285.885)",
+          "oklch(0.232 0.009 265)",
+          "oklch(0.285 0.010 265)",
+          "oklch(0.295 0.010 265)",
+          "oklch(0.605 0.012 265)",
+          "oklch(0.780 0.010 265)",
+          "oklch(0.965 0.004 265)"
+        ]
+      },
+      "midnight-text-secondary": {
+        "role": "neutral",
+        "displayName": "Midnight Text Secondary",
+        "canonical": "oklch(0.780 0.010 265)",
+        "tonalRamp": [
+          "oklch(0.148 0.007 265)",
+          "oklch(0.192 0.008 265)",
+          "oklch(0.210 0.006 285.885)",
+          "oklch(0.232 0.009 265)",
+          "oklch(0.285 0.010 265)",
+          "oklch(0.295 0.010 265)",
+          "oklch(0.605 0.012 265)",
+          "oklch(0.780 0.010 265)",
+          "oklch(0.965 0.004 265)"
+        ]
+      },
+      "midnight-text-muted": {
+        "role": "neutral",
+        "displayName": "Midnight Text Muted",
+        "canonical": "oklch(0.605 0.012 265)",
+        "tonalRamp": [
+          "oklch(0.148 0.007 265)",
+          "oklch(0.192 0.008 265)",
+          "oklch(0.210 0.006 285.885)",
+          "oklch(0.232 0.009 265)",
+          "oklch(0.285 0.010 265)",
+          "oklch(0.295 0.010 265)",
+          "oklch(0.605 0.012 265)",
+          "oklch(0.780 0.010 265)",
+          "oklch(0.965 0.004 265)"
+        ]
+      },
+      "midnight-overlay": {
+        "role": "neutral",
+        "displayName": "Midnight Overlay (scrim at 72%)",
+        "canonical": "oklch(0.050 0 0)"
+      },
       "info-blue": {
-        "role": "tertiary",
+        "role": "status",
         "displayName": "Info Blue",
         "canonical": "oklch(0.600 0.180 245)",
         "tonalRamp": [
           "oklch(0.210 0.075 245)",
           "oklch(0.300 0.110 245)",
           "oklch(0.370 0.140 245)",
+          "oklch(0.400 0.150 245)",
           "oklch(0.440 0.170 245)",
           "oklch(0.520 0.190 245)",
           "oklch(0.600 0.180 245)",
@@ -93,13 +447,14 @@
         ]
       },
       "success-green": {
-        "role": "tertiary",
+        "role": "status",
         "displayName": "Success Green",
         "canonical": "oklch(0.650 0.170 148)",
         "tonalRamp": [
           "oklch(0.220 0.060 148)",
           "oklch(0.330 0.090 148)",
           "oklch(0.400 0.110 148)",
+          "oklch(0.430 0.130 148)",
           "oklch(0.480 0.140 148)",
           "oklch(0.560 0.160 148)",
           "oklch(0.650 0.170 148)",
@@ -111,13 +466,14 @@
         ]
       },
       "warning-yellow": {
-        "role": "tertiary",
+        "role": "status",
         "displayName": "Warning Yellow",
         "canonical": "oklch(0.820 0.165 95)",
         "tonalRamp": [
           "oklch(0.250 0.050 65)",
           "oklch(0.370 0.075 72)",
           "oklch(0.470 0.105 78)",
+          "oklch(0.490 0.110 78)",
           "oklch(0.580 0.130 82)",
           "oklch(0.700 0.150 88)",
           "oklch(0.820 0.165 95)",
@@ -129,13 +485,14 @@
         ]
       },
       "danger-red": {
-        "role": "tertiary",
+        "role": "status",
         "displayName": "Danger Red",
         "canonical": "oklch(0.640 0.200 25)",
         "tonalRamp": [
           "oklch(0.220 0.090 25)",
           "oklch(0.330 0.130 25)",
           "oklch(0.400 0.160 25)",
+          "oklch(0.430 0.170 25)",
           "oklch(0.480 0.190 25)",
           "oklch(0.560 0.210 25)",
           "oklch(0.640 0.200 25)",
@@ -146,42 +503,230 @@
           "oklch(0.970 0.020 25)"
         ]
       },
+      "danger-red-soft": {
+        "role": "status",
+        "displayName": "Danger Red Soft",
+        "canonical": "oklch(0.970 0.020 25)",
+        "tonalRamp": [
+          "oklch(0.220 0.090 25)",
+          "oklch(0.330 0.130 25)",
+          "oklch(0.400 0.160 25)",
+          "oklch(0.430 0.170 25)",
+          "oklch(0.480 0.190 25)",
+          "oklch(0.560 0.210 25)",
+          "oklch(0.640 0.200 25)",
+          "oklch(0.720 0.165 25)",
+          "oklch(0.810 0.125 25)",
+          "oklch(0.890 0.080 25)",
+          "oklch(0.940 0.040 25)",
+          "oklch(0.970 0.020 25)"
+        ]
+      },
+      "danger-red-ink": {
+        "role": "status",
+        "displayName": "Danger Red Ink",
+        "canonical": "oklch(0.480 0.190 25)",
+        "tonalRamp": [
+          "oklch(0.220 0.090 25)",
+          "oklch(0.330 0.130 25)",
+          "oklch(0.400 0.160 25)",
+          "oklch(0.430 0.170 25)",
+          "oklch(0.480 0.190 25)",
+          "oklch(0.560 0.210 25)",
+          "oklch(0.640 0.200 25)",
+          "oklch(0.720 0.165 25)",
+          "oklch(0.810 0.125 25)",
+          "oklch(0.890 0.080 25)",
+          "oklch(0.940 0.040 25)",
+          "oklch(0.970 0.020 25)"
+        ]
+      },
+      "aqua": {
+        "role": "data",
+        "displayName": "Aqua (third chart slice)",
+        "canonical": "oklch(0.669 0.141 162)"
+      },
       "receipt-paper": {
-        "role": "neutral",
-        "displayName": "Receipt Paper (warm off-palette)",
-        "canonical": "oklch(0.985 0.005 95)",
-        "tonalRamp": []
+        "role": "aesthetic",
+        "displayName": "Receipt Paper",
+        "canonical": "oklch(0.985 0.005 95)"
       }
     },
     "typographyMeta": {
-      "display": { "displayName": "Display", "purpose": "Landing page heroes only. Never inside the admin app." },
-      "headline": { "displayName": "Headline", "purpose": "Top-of-page admin titles (Calendar, Clienti, Fiches)." },
-      "title": { "displayName": "Title", "purpose": "Section heads inside a page (panel, modal title, settings tab)." },
-      "body": { "displayName": "Body", "purpose": "Default running text. Cap at 65–75ch on prose surfaces." },
-      "label": { "displayName": "Label", "purpose": "Metadata, table column headers, badge text. 11px is the floor." },
-      "mono": { "displayName": "Mono", "purpose": "Currency, IDs, time gutter, tabular numerics." }
+      "display": {
+        "displayName": "Display",
+        "purpose": "Landing heroes only (.lp-display), fluid 40px to 72px. Never inside the admin app."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The page title in PageHeader (text-headline, 28px), and headline figures in Stat and StatTile."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Dialog titles, empty-state titles, section heads inside a page (18px). Sub-sections step down to 16px medium."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running prose on the landing, legal and tutorial pages. Cap at 65–75ch."
+      },
+      "body-sm": {
+        "displayName": "Body small",
+        "purpose": "The admin's working size: table cells, sidebar items, list rows, field labels, dialog copy."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Button text: 14px at weight 500 on the 36px control height."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Numbers in table cells beside 14px text (text-compact, tabular figures), appointment titles, dense rows."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Table column headers and tooltips (12px, sentence case, no tracking). Sidebar group titles use it at weight 400."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Tags, the calendar time gutter, keyboard chips (text-2xs, 11px). The floor."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Geist Mono, for code only: secrets, branch names, inline code in tutorials. Numbers use Geist with tabular figures."
+      }
     },
     "shadows": [
-      { "name": "xs", "value": "0 1px 1px 0 var(--shadow-color, rgb(0 0 0 / 0.04))", "purpose": "Hairline lift on hovered table row." },
-      { "name": "sm", "value": "0 1px 2px 0 var(--shadow-color), 0 1px 3px 0 var(--shadow-color)", "purpose": "Cards that need to feel one tier above the page (.shadow-elegant)." },
-      { "name": "md", "value": "0 2px 4px -1px var(--shadow-color), 0 4px 8px -2px var(--shadow-color)", "purpose": "Popovers, dropdowns, .feature-card hover lift." },
-      { "name": "lg", "value": "0 4px 8px -2px var(--shadow-color), 0 10px 20px -4px var(--shadow-color)", "purpose": "Side panels, larger surfaces over the page." },
-      { "name": "xl", "value": "0 8px 16px -4px var(--shadow-color), 0 20px 40px -8px var(--shadow-color)", "purpose": "Modals, featured pricing card. Reserved for things that demand attention." },
-      { "name": "shadow-color-light", "value": "oklch(0.171 0.005 265 / 0.08)", "purpose": "Light-mode shadow tint. Hue 265 keeps shadows feeling like part of the graphite family." },
-      { "name": "shadow-color-dark", "value": "oklch(0 0 0 / 0.55)", "purpose": "Dark-mode shadow alpha pushed to 0.55 so depth stays visible against midnight surfaces." }
+      {
+        "name": "float",
+        "value": "0 0 0 1px color-mix(in oklab, var(--lume-text) 7%, transparent), 0 2px 4px -1px var(--shadow-color), 0 12px 28px -6px var(--shadow-color)",
+        "purpose": "Light mode. Menus, popovers, selects, dialogs, side panels, the command palette and the phone drawer: a 1px ring plus a soft drop, in place of a CSS border."
+      },
+      {
+        "name": "float-dark",
+        "value": "inset 0 1px 0 0 color-mix(in oklab, var(--lume-text) 5%, transparent), 0 0 0 1px color-mix(in oklab, var(--lume-text) 9%, transparent), 0 12px 32px -8px var(--shadow-color)",
+        "purpose": "Dark mode float: a faint top highlight, a 9% ring and a drop at 0.55."
+      },
+      {
+        "name": "md",
+        "value": "0 2px 4px -1px var(--shadow-color, rgb(0 0 0 / 0.06)), 0 4px 8px -2px var(--shadow-color, rgb(0 0 0 / 0.06))",
+        "purpose": "Tooltips (inverted chips)."
+      },
+      {
+        "name": "xs",
+        "value": "0 1px 1px 0 var(--shadow-color, rgb(0 0 0 / 0.04))",
+        "purpose": "Primitive with no call sites left. A new use needs a reason the float shadow does not cover."
+      },
+      {
+        "name": "sm",
+        "value": "0 1px 2px 0 var(--shadow-color, rgb(0 0 0 / 0.05)), 0 1px 3px 0 var(--shadow-color, rgb(0 0 0 / 0.04))",
+        "purpose": "Primitive, rarely used."
+      },
+      {
+        "name": "lg",
+        "value": "0 4px 8px -2px var(--shadow-color, rgb(0 0 0 / 0.08)), 0 10px 20px -4px var(--shadow-color, rgb(0 0 0 / 0.08))",
+        "purpose": "Primitive, rarely used."
+      },
+      {
+        "name": "xl",
+        "value": "0 8px 16px -4px var(--shadow-color, rgb(0 0 0 / 0.10)), 0 20px 40px -8px var(--shadow-color, rgb(0 0 0 / 0.10))",
+        "purpose": "Primitive, rarely used."
+      },
+      {
+        "name": "shadow-color-light",
+        "value": "color-mix(in oklab, var(--color-neutral-900) 8%, transparent)",
+        "purpose": "Graphite 900 at 8%: any darker reads heavy on near-white."
+      },
+      {
+        "name": "shadow-color-dark",
+        "value": "color-mix(in oklab, var(--color-pure-black) 55%, transparent)",
+        "purpose": "Pure black at 55%: lower values vanish on midnight surfaces."
+      }
     ],
     "motion": [
-      { "name": "duration-fast", "value": "120ms", "purpose": "Micro-feedback (button press, focus shift, chip toggle)." },
-      { "name": "duration-base", "value": "200ms", "purpose": "Default state transition (hover, color change, transform)." },
-      { "name": "duration-slow", "value": "320ms", "purpose": "View transitions, theme curtain wipe, larger choreography." },
-      { "name": "ease-out", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Quartic ease-out. The default for entrances, lifts, and one-way transitions." },
-      { "name": "ease-in-out", "value": "cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Symmetric ease for hover-and-back, theme wipes, two-way transitions." }
+      {
+        "name": "duration-fast",
+        "value": "120ms",
+        "purpose": "Hover, press, color changes, every exit."
+      },
+      {
+        "name": "duration-base",
+        "value": "200ms",
+        "purpose": "Panels, menus and dialogs entering."
+      },
+      {
+        "name": "duration-slow",
+        "value": "320ms",
+        "purpose": "Larger changes inside the admin app."
+      },
+      {
+        "name": "duration-glide",
+        "value": "180ms",
+        "purpose": "A selected fill sliding between segments or tabs."
+      },
+      {
+        "name": "duration-spring",
+        "value": "500ms",
+        "purpose": "The hover glide and the sidebar selected fill (with ease-spring) only."
+      },
+      {
+        "name": "duration-enter",
+        "value": "400ms",
+        "purpose": "Staged entrances outside the admin app: sign-in, onboarding, welcome."
+      },
+      {
+        "name": "duration-count",
+        "value": "600ms",
+        "purpose": "A value animating to its target: a count-up, a bar or meter filling."
+      },
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Entrances and responses to a user action. The default."
+      },
+      {
+        "name": "ease-in-out",
+        "value": "cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Something moving between two on-screen positions."
+      },
+      {
+        "name": "ease-glide",
+        "value": "cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "A selection highlight sliding between items: quick start, no overshoot."
+      },
+      {
+        "name": "ease-spring",
+        "value": "linear(0, 0.0336, 0.1154, 0.2229, 0.34, 0.4559, 0.5638, 0.6599, 0.7424, 0.8111, 0.8668, 0.9105, 0.9441, 0.9689, 0.9867, 0.9989, 1.0067, 1.0113, 1.0135, 1.0141, 1.0136, 1.0124, 1.0109, 1.0092, 1.0076, 1.0061, 1.0047, 1.0036, 1.0026, 1.0018, 1.0012, 1.0008, 1.0004, 1.0002, 1, 0.9999, 0.9998, 0.9998, 0.9998, 0.9998, 1)",
+        "purpose": "EDL's near-critical spring (stiffness 500, damping 36), 1.4% overshoot. Hover glide and sidebar fill only; never layout or entrances."
+      }
     ],
     "breakpoints": [
-      { "name": "sm", "value": "640px" },
-      { "name": "md", "value": "768px" },
-      { "name": "lg", "value": "1024px" },
-      { "name": "xl", "value": "1280px" }
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      },
+      {
+        "name": "2xl",
+        "value": "1536px"
+      },
+      {
+        "name": "short",
+        "value": "(max-height: 820px)"
+      },
+      {
+        "name": "shorter",
+        "value": "(max-height: 700px)"
+      }
     ]
   },
   "components": [
@@ -189,126 +734,259 @@
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "The intended primary button. Solid Lamplight Indigo, white text, 1px hover lift, soft accent-muted glow. No gradient, no shimmer.",
-      "html": "<button class=\"ds-btn-primary\">Salva</button>",
-      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.625rem 1.25rem; background: oklch(0.620 0.190 275); color: #FFFFFF; font-family: 'Geist', 'Helvetica Neue', sans-serif; font-size: 1rem; font-weight: 500; border-radius: 0.5rem; border: none; cursor: pointer; transition: background 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 200ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 200ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-primary:hover { background: oklch(0.540 0.210 275); transform: translateY(-1px); box-shadow: 0 8px 24px -8px oklch(0.620 0.190 275 / 0.10); } .ds-btn-primary:active { transform: translateY(0); background: oklch(0.470 0.190 275); } .ds-btn-primary:focus-visible { outline: 2px solid oklch(0.620 0.190 275); outline-offset: 2px; }"
+      "description": "The one primary action on a screen: solid Lamplight Indigo, white text, 12px radius, 36px tall. Hover and press step the fill; a press shrinks it to 0.98. No lift, no glow.",
+      "html": "<button class=\"ds-btn-primary\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>Nuova fiche</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; height: 2.25rem; padding: 0 0.75rem; border: 0; border-radius: 0.75rem; font-family: var(--font-sans, 'Geist', 'Helvetica Neue', sans-serif); font-size: 0.875rem; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), scale var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-btn-primary:active { scale: 0.98; } .ds-btn-primary:focus-visible { outline: 2px solid var(--lume-ring-focus, oklch(0.620 0.190 275)); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn-primary:active { scale: 1; } } .ds-btn-primary { background: var(--lume-button-accent-bg, oklch(0.620 0.190 275)); color: var(--lume-button-accent-fg, #FFFFFF); } .ds-btn-primary:hover { background: var(--lume-button-accent-bg-hover, oklch(0.540 0.210 275)); } .ds-btn-primary:active { background: var(--lume-button-accent-bg-active, oklch(0.470 0.190 275)); }"
     },
     {
       "name": "Secondary Button",
       "kind": "button",
       "refersTo": "button-secondary",
-      "description": "White surface, graphite-950 text, 1px graphite-200 border. Used for non-primary actions next to a Primary.",
-      "html": "<button class=\"ds-btn-secondary\">Annulla</button>",
-      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.625rem 1.25rem; background: #FFFFFF; color: oklch(0.106 0.004 265); font-family: 'Geist', 'Helvetica Neue', sans-serif; font-size: 1rem; font-weight: 500; border-radius: 0.5rem; border: 1px solid oklch(0.902 0.005 265); cursor: pointer; transition: background 200ms cubic-bezier(0.4, 0, 0.2, 1), border-color 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 200ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-secondary:hover { background: oklch(0.967 0.003 265); border-color: oklch(0.847 0.006 265); transform: translateY(-1px); } .ds-btn-secondary:focus-visible { outline: 2px solid oklch(0.620 0.190 275); outline-offset: 2px; }"
-    },
-    {
-      "name": "Destructive Button",
-      "kind": "button",
-      "refersTo": "button-destructive",
-      "description": "Used for deletions only. Same shape and cadence as Primary, swapped to Danger Red. Destructive actions in Lume must always offer undo, never confirm-modal-to-final.",
-      "html": "<button class=\"ds-btn-destructive\">Elimina</button>",
-      "css": ".ds-btn-destructive { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.625rem 1.25rem; background: oklch(0.640 0.200 25); color: #FFFFFF; font-family: 'Geist', 'Helvetica Neue', sans-serif; font-size: 1rem; font-weight: 500; border-radius: 0.5rem; border: none; cursor: pointer; transition: background 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 200ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-destructive:hover { background: oklch(0.560 0.210 25); transform: translateY(-1px); } .ds-btn-destructive:focus-visible { outline: 2px solid oklch(0.640 0.200 25); outline-offset: 2px; }"
+      "description": "The default variant: control background, primary text, a 1px inset edge ring (never a border). Toolbar actions, three-dots triggers, theme toggles.",
+      "html": "<button class=\"ds-btn-secondary\">Esporta</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; height: 2.25rem; padding: 0 0.75rem; border: 0; border-radius: 0.75rem; font-family: var(--font-sans, 'Geist', 'Helvetica Neue', sans-serif); font-size: 0.875rem; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), scale var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-btn-secondary:active { scale: 0.98; } .ds-btn-secondary:focus-visible { outline: 2px solid var(--lume-ring-focus, oklch(0.620 0.190 275)); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn-secondary:active { scale: 1; } } .ds-btn-secondary { background: var(--lume-button-secondary-bg, #FFFFFF); color: var(--lume-button-secondary-fg, oklch(0.106 0.004 265)); box-shadow: inset 0 0 0 1px var(--lume-edge, color-mix(in oklab, oklch(0.106 0.004 265) 12%, transparent)); } .ds-btn-secondary:hover { background: var(--lume-button-secondary-bg-hover, oklch(0.967 0.003 265)); }"
     },
     {
       "name": "Ghost Button",
       "kind": "button",
       "refersTo": "button-ghost",
-      "description": "Transparent background, no border. Used for tertiary toolbar actions inside a panel.",
+      "description": "Transparent with secondary text; hover takes the overlay fill and full-strength text, press the active overlay. Tertiary actions inside a panel, row actions.",
       "html": "<button class=\"ds-btn-ghost\">Filtri</button>",
-      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.625rem 1.25rem; background: transparent; color: oklch(0.106 0.004 265); font-family: 'Geist', 'Helvetica Neue', sans-serif; font-size: 1rem; font-weight: 500; border-radius: 0.5rem; border: none; cursor: pointer; transition: background 200ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-ghost:hover { background: oklch(0.967 0.003 265); } .ds-btn-ghost:focus-visible { outline: 2px solid oklch(0.620 0.190 275); outline-offset: 2px; }"
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; height: 2.25rem; padding: 0 0.75rem; border: 0; border-radius: 0.75rem; font-family: var(--font-sans, 'Geist', 'Helvetica Neue', sans-serif); font-size: 0.875rem; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), scale var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-btn-ghost:active { scale: 0.98; } .ds-btn-ghost:focus-visible { outline: 2px solid var(--lume-ring-focus, oklch(0.620 0.190 275)); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn-ghost:active { scale: 1; } } .ds-btn-ghost { background: transparent; color: var(--lume-text-secondary, oklch(0.421 0.011 265)); } .ds-btn-ghost:hover { background: var(--lume-hover, color-mix(in oklab, oklch(0.106 0.004 265) 4%, transparent)); color: var(--lume-text, oklch(0.106 0.004 265)); } .ds-btn-ghost:active { background: var(--lume-active, color-mix(in oklab, oklch(0.106 0.004 265) 7%, transparent)); }"
     },
     {
-      "name": "Search Input",
+      "name": "Delete Actions",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "Deletes are confirmed. The ghost-destructive button (ghost at rest, danger soft fill and ink on hover) opens DeleteModal; the solid destructive button inside it performs the deletion.",
+      "html": "<div class=\"ds-delete-pair\"><button class=\"ds-btn-ghost-destructive\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/></svg>Elimina</button><button class=\"ds-btn-destructive\">Elimina cliente</button></div>",
+      "css": ".ds-delete-pair { display: inline-flex; gap: 0.75rem; align-items: center; } .ds-btn-ghost-destructive { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; height: 2.25rem; padding: 0 0.75rem; border: 0; border-radius: 0.75rem; font-family: var(--font-sans, 'Geist', 'Helvetica Neue', sans-serif); font-size: 0.875rem; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), scale var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-btn-ghost-destructive:active { scale: 0.98; } .ds-btn-ghost-destructive:focus-visible { outline: 2px solid var(--lume-ring-focus, oklch(0.620 0.190 275)); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn-ghost-destructive:active { scale: 1; } } .ds-btn-ghost-destructive { background: transparent; color: var(--lume-text-secondary, oklch(0.421 0.011 265)); } .ds-btn-ghost-destructive:hover { background: var(--lume-danger-bg, oklch(0.970 0.020 25)); color: var(--lume-danger-fg, oklch(0.480 0.190 25)); } .ds-btn-destructive { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; height: 2.25rem; padding: 0 0.75rem; border: 0; border-radius: 0.75rem; font-family: var(--font-sans, 'Geist', 'Helvetica Neue', sans-serif); font-size: 0.875rem; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), scale var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-btn-destructive:active { scale: 0.98; } .ds-btn-destructive:focus-visible { outline: 2px solid var(--lume-ring-focus, oklch(0.620 0.190 275)); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn-destructive:active { scale: 1; } } .ds-btn-destructive { background: var(--lume-button-destructive-bg, oklch(0.640 0.200 25)); color: #FFFFFF; } .ds-btn-destructive:hover { background: var(--lume-button-destructive-bg-hover, oklch(0.560 0.210 25)); }"
+    },
+    {
+      "name": "Text Field",
       "kind": "input",
       "refersTo": "input",
-      "description": "Canonical input pattern. 1px graphite-200 border, white surface, leading search icon, optional clear button. Cmd-K focuses (handled at component level).",
-      "html": "<div class=\"ds-input-search\"><svg class=\"ds-input-search-icon\" xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><input type=\"text\" placeholder=\"Cerca...\"/></div>",
-      "css": ".ds-input-search { position: relative; display: inline-flex; align-items: center; width: 100%; max-width: 320px; } .ds-input-search-icon { position: absolute; left: 0.5rem; color: oklch(0.692 0.010 265); pointer-events: none; } .ds-input-search input { width: 100%; padding: 0.5rem 0.5rem 0.5rem 2.25rem; background: #FFFFFF; color: oklch(0.106 0.004 265); font-family: 'Geist', 'Helvetica Neue', sans-serif; font-size: 0.875rem; border: 1px solid oklch(0.902 0.005 265); border-radius: 0.5rem; outline: none; transition: border-color 200ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-input-search input::placeholder { color: oklch(0.692 0.010 265); } .ds-input-search input:focus { border-color: oklch(0.620 0.190 275); box-shadow: 0 0 0 1px oklch(0.620 0.190 275 / 0.20) inset; }"
+      "description": "The control recipe laid out by Field: 14px secondary label, 12px radius, inset edge ring that darkens on hover, indigo edge plus a 3px inset halo on focus, a danger ring and an icon-led message on error.",
+      "html": "<div class=\"ds-field\"><label class=\"ds-field-label\" for=\"ds-field-a\">Telefono</label><input id=\"ds-field-a\" class=\"ds-control\" placeholder=\"333 123 4567\"></div><div class=\"ds-field\"><label class=\"ds-field-label\" for=\"ds-field-b\">Email</label><input id=\"ds-field-b\" class=\"ds-control\" aria-invalid=\"true\" value=\"giulia@\"><p class=\"ds-field-error\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\"/><line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\"/></svg>Indirizzo email non valido</p></div>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 0.375rem; max-width: 20rem; margin-bottom: 1rem; font-family: var(--font-sans, 'Geist', 'Helvetica Neue', sans-serif); } .ds-field-label { font-size: 0.875rem; color: var(--lume-text-secondary, oklch(0.421 0.011 265)); } .ds-control { height: 2.25rem; padding: 0 0.75rem; border: 0; border-radius: 0.75rem; background: var(--lume-control-bg, #FFFFFF); color: var(--lume-text, oklch(0.106 0.004 265)); font-family: inherit; font-size: 0.875rem; box-shadow: inset 0 0 0 1px var(--lume-edge, color-mix(in oklab, oklch(0.106 0.004 265) 12%, transparent)); outline: none; transition: box-shadow var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-control::placeholder { color: var(--lume-text-muted, oklch(0.692 0.010 265)); } .ds-control:hover { box-shadow: inset 0 0 0 1px var(--lume-edge-hover, color-mix(in oklab, oklch(0.106 0.004 265) 22%, transparent)); } .ds-control:focus { box-shadow: inset 0 0 0 1px var(--lume-ring-focus, oklch(0.620 0.190 275)), inset 0 0 0 3px var(--lume-accent-muted, color-mix(in oklab, oklch(0.620 0.190 275) 10%, transparent)); } .ds-control[aria-invalid=\"true\"] { box-shadow: inset 0 0 0 1px var(--lume-danger-fg, oklch(0.480 0.190 25)); } .ds-field-error { display: flex; align-items: center; gap: 0.375rem; margin: 0; font-size: 0.875rem; color: var(--lume-danger-fg, oklch(0.480 0.190 25)); }"
     },
     {
       "name": "Card",
       "kind": "card",
       "refersTo": "card",
-      "description": "Default surface for grouped content. Flat at rest. Hover state applied via .ds-card-interactive variant for clickable cards (see Feature Card).",
-      "html": "<div class=\"ds-card\"><h3>Appuntamenti di oggi</h3><p>12 prenotati, 3 in attesa di conferma.</p></div>",
-      "css": ".ds-card { background: #FFFFFF; border: 1px solid oklch(0.902 0.005 265); border-radius: 0.75rem; padding: 1.5rem; } .ds-card h3 { font-family: 'Geist', 'Helvetica Neue', sans-serif; font-size: 1.5rem; font-weight: 600; line-height: 1.35; color: oklch(0.106 0.004 265); margin: 0 0 0.5rem 0; } .ds-card p { font-family: 'Geist', 'Helvetica Neue', sans-serif; font-size: 1rem; line-height: 1.5; color: oklch(0.421 0.011 265); margin: 0; }"
+      "description": "surface-card plus card-interactive: raised fill, 16px radius, a hairline inset ring and no shadow. Clickable cards darken the ring on hover and press to 0.995; nothing lifts.",
+      "html": "<button class=\"ds-card\"><span class=\"ds-card-title\">Giulia Bianchi</span><span class=\"ds-card-meta\">Ultima visita 12/10/2026 · 8 fiche</span><span class=\"ds-card-figure\">412,00 €</span></button>",
+      "css": ".ds-card { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; width: 16rem; padding: 1.5rem; border: 0; border-radius: 1rem; background: var(--lume-surface-raised, #FFFFFF); box-shadow: inset 0 0 0 1px var(--lume-line, color-mix(in oklab, oklch(0.106 0.004 265) 8%, transparent)); font-family: var(--font-sans, 'Geist', 'Helvetica Neue', sans-serif); text-align: left; cursor: pointer; transition: box-shadow var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), scale var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-card:hover { box-shadow: inset 0 0 0 1px var(--lume-edge-hover, color-mix(in oklab, oklch(0.106 0.004 265) 22%, transparent)); } .ds-card:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--lume-ring-focus, oklch(0.620 0.190 275)), inset 0 0 0 3px var(--lume-accent-muted, color-mix(in oklab, oklch(0.620 0.190 275) 10%, transparent)); } .ds-card:active { scale: 0.995; } .ds-card-title { font-size: 1rem; font-weight: 500; color: var(--lume-text, oklch(0.106 0.004 265)); letter-spacing: -0.02em; } .ds-card-meta { font-size: 0.875rem; color: var(--lume-text-secondary, oklch(0.421 0.011 265)); } .ds-card-figure { margin-top: 0.75rem; font-size: 0.8125rem; font-variant-numeric: tabular-nums; color: var(--lume-text, oklch(0.106 0.004 265)); }"
     },
     {
-      "name": "Feature Card",
-      "kind": "card",
-      "refersTo": "card",
-      "description": "Interactive card variant. Hover lifts 2px, accent-muted shadow, border shifts to Lamplight Indigo. Used for clickable feature tiles on landing and dashboard.",
-      "html": "<a class=\"ds-feature-card\" href=\"#\"><h3>Calendario</h3><p>Trascina, sposta, ridimensiona.</p></a>",
-      "css": ".ds-feature-card { display: block; background: #FFFFFF; border: 1px solid oklch(0.902 0.005 265); border-radius: 0.75rem; padding: 1.5rem; text-decoration: none; transition: border-color 200ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 200ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-feature-card:hover { border-color: oklch(0.620 0.190 275); box-shadow: 0 0 0 1px oklch(0.620 0.190 275 / 0.10), 0 4px 8px -2px oklch(0.171 0.005 265 / 0.08); transform: translateY(-2px); } .ds-feature-card h3 { font-family: 'Geist', 'Helvetica Neue', sans-serif; font-size: 1.5rem; font-weight: 600; line-height: 1.35; color: oklch(0.106 0.004 265); margin: 0 0 0.5rem 0; } .ds-feature-card p { font-family: 'Geist', 'Helvetica Neue', sans-serif; font-size: 1rem; line-height: 1.5; color: oklch(0.421 0.011 265); margin: 0; }"
+      "name": "Menu",
+      "kind": "custom",
+      "refersTo": "float",
+      "description": "A floating list: surface-float (raised fill, 12px radius, float shadow ring, no border) holding list rows. The chosen row takes the selected overlay at weight 500. In the app hover is one highlight gliding between rows (useHoverGlide); the snippet approximates it with a per-row fill.",
+      "html": "<div class=\"ds-menu\" role=\"listbox\"><div class=\"ds-menu-row\" role=\"option\">Tutti gli operatori</div><div class=\"ds-menu-row\" role=\"option\" aria-selected=\"true\">Martina</div><div class=\"ds-menu-row\" role=\"option\">Luca</div><div class=\"ds-menu-sep\"></div><div class=\"ds-menu-row ds-menu-row-danger\" role=\"option\">Rimuovi filtro</div></div>",
+      "css": ".ds-menu { display: flex; flex-direction: column; gap: 1px; width: 14rem; padding: 0.25rem; border-radius: 0.75rem; background: var(--lume-surface-raised, #FFFFFF); color: var(--lume-text, oklch(0.106 0.004 265)); box-shadow: var(--lume-shadow-float, 0 0 0 1px color-mix(in oklab, oklch(0.106 0.004 265) 7%, transparent), 0 2px 4px -1px color-mix(in oklab, oklch(0.171 0.005 265) 8%, transparent), 0 12px 28px -6px color-mix(in oklab, oklch(0.171 0.005 265) 8%, transparent)); font-family: var(--font-sans, 'Geist', 'Helvetica Neue', sans-serif); } .ds-menu-row { display: flex; align-items: center; min-height: 2.25rem; padding: 0.375rem 0.75rem; border-radius: 0.5rem; font-size: 0.875rem; color: var(--lume-text-secondary, oklch(0.421 0.011 265)); cursor: pointer; transition: color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), background-color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-menu-row:hover { background: var(--lume-hover, color-mix(in oklab, oklch(0.106 0.004 265) 4%, transparent)); color: var(--lume-text, oklch(0.106 0.004 265)); } .ds-menu-row[aria-selected=\"true\"] { background: var(--lume-active, color-mix(in oklab, oklch(0.106 0.004 265) 7%, transparent)); color: var(--lume-text, oklch(0.106 0.004 265)); font-weight: 500; } .ds-menu-row-danger { color: var(--lume-danger-fg, oklch(0.480 0.190 25)); } .ds-menu-row-danger:hover { background: var(--lume-danger-bg, oklch(0.970 0.020 25)); color: var(--lume-danger-fg, oklch(0.480 0.190 25)); } .ds-menu-sep { height: 1px; margin: 0.25rem 0.5rem; background: var(--lume-line, color-mix(in oklab, oklch(0.106 0.004 265) 8%, transparent)); }"
     },
     {
-      "name": "Chip",
+      "name": "Tag and Status",
       "kind": "chip",
-      "refersTo": "chip",
-      "description": "Tag, filter, or status pill. Selected variant uses Lamplight Indigo Soft fill with Lamplight Indigo text — no border, no glow.",
-      "html": "<span class=\"ds-chip\">Taglio</span><span class=\"ds-chip ds-chip-selected\">Colore</span>",
-      "css": ".ds-chip { display: inline-flex; align-items: center; padding: 0.125rem 0.5rem; background: oklch(0.967 0.003 265); color: oklch(0.341 0.010 265); font-family: 'Geist', 'Helvetica Neue', sans-serif; font-size: 0.6875rem; font-weight: 500; line-height: 1.35; letter-spacing: 0.04em; border-radius: 0.25rem; margin-right: 0.375rem; } .ds-chip-selected { background: oklch(0.970 0.020 275); color: oklch(0.620 0.190 275); }"
+      "refersTo": "tag",
+      "description": "Tag is a small neutral label (11px, active overlay, 4px radius, no indigo). Status is a 6px dot in the tone ink beside a full-strength word; color is never the only signal.",
+      "html": "<div class=\"ds-chips\"><span class=\"ds-tag\">Nuovo</span><span class=\"ds-tag\">Tuo</span><span class=\"ds-status\"><span class=\"ds-dot ds-dot-success\"></span>Pagato</span><span class=\"ds-status\"><span class=\"ds-dot ds-dot-warning\"></span>In attesa</span><span class=\"ds-status\"><span class=\"ds-dot ds-dot-danger\"></span>Scorte basse</span></div>",
+      "css": ".ds-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; font-family: var(--font-sans, 'Geist', 'Helvetica Neue', sans-serif); } .ds-tag { display: inline-flex; align-items: center; height: 1.25rem; padding: 0 0.375rem; border-radius: 0.25rem; background: var(--lume-active, color-mix(in oklab, oklch(0.106 0.004 265) 7%, transparent)); color: var(--lume-text-secondary, oklch(0.421 0.011 265)); font-size: 0.6875rem; font-weight: 500; } .ds-status { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.875rem; color: var(--lume-text, oklch(0.106 0.004 265)); } .ds-dot { width: 0.375rem; height: 0.375rem; border-radius: 9999px; } .ds-dot-success { background: var(--lume-success-fg, oklch(0.480 0.140 148)); } .ds-dot-warning { background: var(--lume-warning-fg, oklch(0.470 0.105 78)); } .ds-dot-danger { background: var(--lume-danger-fg, oklch(0.480 0.190 25)); }"
     },
     {
-      "name": "Sidebar Nav Item",
+      "name": "Sidebar Nav",
       "kind": "nav",
-      "refersTo": "button-ghost",
-      "description": "Sidebar navigation item. Active state is a tonal background shift, never a side-stripe border. Icon + label, full width of the sidebar.",
-      "html": "<a class=\"ds-nav-item ds-nav-item-active\" href=\"#\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M16 2v4M8 2v4M3 10h18\"/></svg><span>Calendario</span></a>",
-      "css": ".ds-nav-item { display: inline-flex; align-items: center; gap: 0.625rem; width: 100%; padding: 0.5rem 0.75rem; background: transparent; color: oklch(0.421 0.011 265); font-family: 'Geist', 'Helvetica Neue', sans-serif; font-size: 0.875rem; font-weight: 400; border-radius: 0.5rem; text-decoration: none; transition: background 120ms cubic-bezier(0.4, 0, 0.2, 1), color 120ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-nav-item:hover { background: oklch(0.967 0.003 265); color: oklch(0.106 0.004 265); } .ds-nav-item-active { background: oklch(0.967 0.003 265); color: oklch(0.106 0.004 265); font-weight: 500; }"
+      "refersTo": "nav-item",
+      "description": "Sidebar rows on the shell: 14px secondary text, 18px icons at stroke 1.5. The active page is the selected overlay with full text and a 2px icon stroke (it glides to the new page in the app). Group titles are 12px muted, sentence case. No side stripe, no indigo.",
+      "html": "<nav class=\"ds-nav\"><p class=\"ds-nav-group\">Agenda</p><a class=\"ds-nav-item ds-nav-item-active\" href=\"#\" aria-current=\"page\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\"/><path d=\"M16 2v4\"/><path d=\"M8 2v4\"/><path d=\"M3 10h18\"/></svg>Calendario</a><a class=\"ds-nav-item\" href=\"#\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"/><path d=\"M16 3.13a4 4 0 0 1 0 7.75\"/></svg>Clienti</a><a class=\"ds-nav-item\" href=\"#\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z\"/><path d=\"M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8\"/><path d=\"M12 17.5v-11\"/></svg>Fiche</a></nav>",
+      "css": ".ds-nav { display: flex; flex-direction: column; gap: 2px; width: 14rem; padding: 0.75rem; background: var(--lume-bg, oklch(0.985 0.002 265)); font-family: var(--font-sans, 'Geist', 'Helvetica Neue', sans-serif); } .ds-nav-group { margin: 0 0.25rem 0.25rem; font-size: 0.75rem; color: var(--lume-text-muted, oklch(0.692 0.010 265)); } .ds-nav-item { display: flex; align-items: center; gap: 0.25rem; height: 2.25rem; padding-right: 0.75rem; border-radius: 0.5rem; font-size: 0.875rem; color: var(--lume-text-secondary, oklch(0.421 0.011 265)); text-decoration: none; transition: background-color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-nav-item svg { width: 2.5rem; flex-shrink: 0; } .ds-nav-item:hover { background: var(--lume-hover, color-mix(in oklab, oklch(0.106 0.004 265) 4%, transparent)); color: var(--lume-text, oklch(0.106 0.004 265)); } .ds-nav-item-active { background: var(--lume-active, color-mix(in oklab, oklch(0.106 0.004 265) 7%, transparent)); color: var(--lume-text, oklch(0.106 0.004 265)); font-weight: 500; } .ds-nav-item:focus-visible { outline: 2px solid var(--lume-ring-focus, oklch(0.620 0.190 275)); outline-offset: 1px; }"
+    },
+    {
+      "name": "Appointment Block",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "The calendar's signature: an 8px-radius block on the panel, each service a segment tinted with its category color at 16%, seams at 30%, a 1px inset ring at 28%. Client name 13px medium, service 12px secondary, times 11px tabular muted, status as an icon beside the name.",
+      "html": "<div class=\"ds-appt\" style=\"--cat: oklch(0.70 0.12 330); --cat2: oklch(0.72 0.11 200);\"><div class=\"ds-appt-seg\" style=\"--c: var(--cat)\"><p class=\"ds-appt-name\">Giulia Bianchi <span class=\"ds-appt-done\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 6 9 17l-5-5\"/></svg></span></p><p class=\"ds-appt-svc\">Taglio donna</p><p class=\"ds-appt-time\">09:00 – 09:45</p></div><div class=\"ds-appt-seg ds-appt-seam\" style=\"--c: var(--cat2)\"><p class=\"ds-appt-svc\">Piega</p><p class=\"ds-appt-time\">09:45 – 10:15</p></div></div>",
+      "css": ".ds-appt { display: flex; flex-direction: column; width: 12rem; overflow: hidden; border-radius: 0.5rem; background: var(--lume-panel, #FFFFFF); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--cat) 28%, transparent); font-family: var(--font-sans, 'Geist', 'Helvetica Neue', sans-serif); } .ds-appt-seg { display: flex; flex-direction: column; gap: 0.125rem; padding: 0.375rem 0.5rem; background: color-mix(in oklab, var(--c) 16%, transparent); } .ds-appt-seam { border-top: 1px solid color-mix(in oklab, var(--c) 30%, transparent); } .ds-appt p { margin: 0; } .ds-appt-name { display: flex; align-items: center; gap: 0.25rem; font-size: 0.8125rem; font-weight: 500; letter-spacing: -0.02em; color: var(--lume-text, oklch(0.106 0.004 265)); } .ds-appt-done { display: inline-flex; color: var(--lume-success-fg, oklch(0.480 0.140 148)); } .ds-appt-svc { font-size: 0.75rem; color: var(--lume-text-secondary, oklch(0.421 0.011 265)); } .ds-appt-time { font-size: 0.6875rem; font-variant-numeric: tabular-nums; color: var(--lume-text-muted, oklch(0.692 0.010 265)); }"
     },
     {
       "name": "Empty State",
       "kind": "custom",
-      "refersTo": "card",
-      "description": "Used when a list, calendar day, or tab has no content yet. Always presents at least one next-action button. No empty space without a prompt.",
-      "html": "<div class=\"ds-empty\"><svg class=\"ds-empty-icon\" xmlns=\"http://www.w3.org/2000/svg\" width=\"80\" height=\"80\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M16 2v4M8 2v4M3 10h18\"/></svg><h2>Nessun appuntamento</h2><p>Inizia creando il primo appuntamento di oggi.</p><button class=\"ds-btn-primary\">Crea appuntamento</button></div>",
-      "css": ".ds-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4rem; background: oklch(0.985 0.002 265); border: 1px dashed oklch(0.847 0.006 265); border-radius: 0.75rem; text-align: center; } .ds-empty-icon { color: oklch(0.847 0.006 265); margin-bottom: 1rem; } .ds-empty h2 { font-family: 'Geist', 'Helvetica Neue', sans-serif; font-size: 1.25rem; font-weight: 600; color: oklch(0.341 0.010 265); margin: 0 0 0.25rem 0; } .ds-empty p { font-family: 'Geist', 'Helvetica Neue', sans-serif; font-size: 0.875rem; color: oklch(0.538 0.011 265); max-width: 28ch; margin: 0 0 1.5rem 0; } .ds-btn-primary { display: inline-flex; align-items: center; padding: 0.625rem 1.25rem; background: oklch(0.620 0.190 275); color: #FFFFFF; font-size: 1rem; font-weight: 500; border-radius: 0.5rem; border: none; cursor: pointer; }"
+      "refersTo": "empty-state",
+      "description": "An empty list or first use: centered on a hover-overlay field with a 16px radius, a 44px icon tile, an 18px medium title, a short secondary description, and always a next action.",
+      "html": "<div class=\"ds-empty\"><span class=\"ds-empty-tile\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/></svg></span><h2 class=\"ds-empty-title\">Nessun ordine</h2><p class=\"ds-empty-text\">Registra il primo ordine al fornitore per tenere d'occhio le scorte.</p><button class=\"ds-empty-btn\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>Nuovo ordine</button></div>",
+      "css": ".ds-empty { display: flex; flex-direction: column; align-items: center; padding: 4rem 1.5rem; border-radius: 1rem; background: var(--lume-hover, color-mix(in oklab, oklch(0.106 0.004 265) 4%, transparent)); text-align: center; font-family: var(--font-sans, 'Geist', 'Helvetica Neue', sans-serif); } .ds-empty-tile { display: flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; margin-bottom: 1.25rem; border-radius: 0.75rem; background: var(--lume-surface-raised, #FFFFFF); color: var(--lume-text-secondary, oklch(0.421 0.011 265)); box-shadow: inset 0 0 0 1px var(--lume-edge, color-mix(in oklab, oklch(0.106 0.004 265) 12%, transparent)); } .ds-empty-title { margin: 0 0 0.375rem; font-size: 1.125rem; font-weight: 500; letter-spacing: -0.02em; color: var(--lume-text, oklch(0.106 0.004 265)); } .ds-empty-text { max-width: 24rem; margin: 0 0 1.5rem; font-size: 0.875rem; color: var(--lume-text-secondary, oklch(0.421 0.011 265)); } .ds-empty-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; height: 2.25rem; padding: 0 0.75rem; border: 0; border-radius: 0.75rem; font-family: var(--font-sans, 'Geist', 'Helvetica Neue', sans-serif); font-size: 0.875rem; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), scale var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-empty-btn:active { scale: 0.98; } .ds-empty-btn:focus-visible { outline: 2px solid var(--lume-ring-focus, oklch(0.620 0.190 275)); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-empty-btn:active { scale: 1; } } .ds-empty-btn { background: var(--lume-button-accent-bg, oklch(0.620 0.190 275)); color: var(--lume-button-accent-fg, #FFFFFF); } .ds-empty-btn:hover { background: var(--lume-button-accent-bg-hover, oklch(0.540 0.210 275)); }"
     }
   ],
   "narrative": {
     "northStar": "The Quiet Salon",
-    "overview": "A salon is already loud. The phone rings, scissors snap, the radio plays, two clients want to talk at once. Lume is the still point in that room. Every screen is generous with space, quiet with color, and direct with its words. The operator should feel a small drop in shoulder tension when they look at the screen, not the small spike they get from the incumbent's gray-on-gray clutter.\n\nThe system is built in three layers: a perceptually uniform OKLCH palette (hue 265 cool graphite, hue 275 lamplight indigo, hue 80 brass amber, plus status hues), theme-independent primitives (4px spacing grid, six radii, two easing curves, three durations), and semantic role tokens that swap between a near-white light mode and an indigo-tinted graphite dark mode. The palette is the only place raw color literals live. Everything downstream references through the semantic layer.\n\nThis system explicitly rejects four families: the incumbent salon-software aesthetic (Treatwell Connect, Stiv, Area Salon, Imaginsalon: dense Windows-era forms, four-deep dropdowns, gray gradients, every pixel filled); the 'luxury salon brochure' aesthetic (pink and gold gradients, scissor icons, script display fonts, stock photos of women with foils); the previous Lume identity (Cormorant Garamond, 'Synergia della Bellezza' naming, gold and cream `--salon-*` tokens, fully retired); and generic SaaS templates (pastel high-fives, hero-metric gradients, 'trusted by 1000+ teams' social proof, out-of-box shadcn-card-on-cream).",
+    "overview": "A salon is already loud. The phone rings, scissors snap, the radio plays, two clients want to talk at once. Lume is the still point in that room. Every screen is generous with space, quiet with color, and direct with its words. The operator should feel a small drop in shoulder tension when they look at the screen, not the small spike they get from the incumbent's gray-on-gray clutter.\n\nThe system has four layers, each built only from the one below:\n\n1. Palette (palette.css): perceptually uniform OKLCH scales (hue 265 cool graphite, hue 275 lamplight indigo, hue 80 brass amber, four status hues) and a few named single-role colors. The only file that holds color literals. 2. Primitives (primitives.css): theme-independent values. A 4px spacing unit, seven radii, the control height ladder, the type scale, shadow geometry, motion and the z-index tiers. 3. Semantic roles (semantic.css): the --lume-* tokens that swap between a near-white light mode and an indigo-tinted graphite dark mode, written only as palette references or a color-mix() of one. globals.css exposes the most used ones as Tailwind utilities (bg-hover, border-line, bg-danger-soft, text-danger-strong). 4. Recipes (components.css): each look written once (control, surface-card, surface-float, selected, list-row), composed by the components in shared/ui. Screens compose components.\n\nnpm run ds:check holds the code to these layers. It fails on raw colors, palette steps read from components, unknown tokens, raw durations and sizes, numeric z-index, floating layers outside <Portal>, and native elements a component replaces. It runs inside npm run check and as a Claude Code Stop hook; scripts/ds/README.md has the rules.\n\nThe system rejects four families by name, the same four PRODUCT.md lists. The incumbent salon software (Treatwell Connect, Stiv, Area Salon, Imaginsalon): cluttered Windows-era forms, dropdowns nested four deep, gray gradients, tiny grid lines, every pixel filled with controls. The \"salon software\" aesthetic: pink and gold gradients, scissor icons, stock photos of women with foils, script display fonts, cream-and-gold \"luxury\" palettes. The previous Lume identity: Cormorant Garamond, \"Synergia della Bellezza\", the gold and cream --salon-* tokens, all retired. And generic SaaS templates: pastel illustrations of people high-fiving, hero metrics with gradient sparklines, \"trusted by 1000+ teams\" bars, out-of-the-box shadcn-card-on-cream.",
     "keyCharacteristics": [
-      "Quietly tactile. Buttons lift one pixel on hover, cards glow at the border with --lume-accent-muted. Every interaction confirms itself without theatrics. No bouncy elastic, no scale-115 zooms, no shimmer passes.",
-      "Indigo as a rare event. Lamplight Indigo carries primary actions, the one selected appointment, the focused field, the one active alert. Everywhere else lives in graphite neutrals. A screen with three indigo elements is a screen with a bug.",
-      "Two themes, both first-class. Light mode is the default for daytime reception PCs. Dark mode is built deliberately, not as a tinted inversion: a four-tier elevation ramp lifted off pure black, hue 265 carried through for 'indigo-tinted graphite', chromatic feedback borders, shadow alpha pushed to 0.55 so depth stays visible.",
-      "Italian throughout. Geist Sans (Western Latin glyph set), with tabular figures for prices and IDs, dates and currencies in Italian formatting. No English borrowings where Italian works."
+      "Quietly exact. Borrowed from EDL's tool work (edl.dk, edl-docs): control edges are 1px inset rings, hover and selection are translucent overlays of the text color, one highlight glides between items, a press shrinks the control a hair. Every interaction confirms itself without theatrics: no lift, no glow, no bouncy elastic, no shimmer passes.",
+      "Indigo means act. Lamplight Indigo marks what the operator can do and where focus is: primary buttons, the focus ring, the calendar's now line, a valid drop target. Selected nav items, tabs, segments, rows and chips are a neutral overlay with full-strength text. A screen with three indigo elements is a screen with a bug.",
+      "Size and space carry hierarchy. Headings are weight 500 with tight tracking; size and spacing do the rest. Numbers use tabular figures wherever they appear, in the UI font.",
+      "Two themes, both first-class. Light mode is the default for daytime reception PCs. Dark mode is built on its own terms, not inverted: a four-step elevation ramp (shell, surface, panel, raised) lifted off pure black, hue 265 carried through for indigo-tinted graphite, status borders that keep their hue, shadow alpha pushed to 0.55 so depth stays visible.",
+      "Italian throughout. Geist Sans with tabular figures, dates and currency in Italian formatting (1.234,56 €, lunedì 1 maggio). No English where Italian works."
     ],
     "rules": [
-      { "name": "The One Voice Rule", "body": "Lamplight Indigo carries less than 10% of any given screen's pixels. Its rarity is the entire point. Two indigo elements means one of them needs to become a ghost button or a graphite chip.", "section": "colors" },
-      { "name": "The Both-Themes Rule", "body": "Every screen ships in light and dark from day one. Dark mode is not a stretch goal or a launch-week follow-up. If a component looks fine in light and broken in dark, the component is broken.", "section": "colors" },
-      { "name": "The Off-Palette Receipt Rule", "body": "Receipt Paper is deliberately off-palette and stays that way. Do not 'harmonize' it into the graphite family.", "section": "colors" },
-      { "name": "The Plain-Italian Rule", "body": "UI copy is written in Italian. Use English only when no native Italian word fits ('dashboard' is fine; 'appuntamento' beats 'appointment'). No abbreviations in labels (write 'appuntamento', never 'appt'). No jargon. Copy reads like a colleague speaking, not a software menu.", "section": "typography" },
-      { "name": "The Density Switch Rule", "body": "Tables respect the global data-density attribute on <html>. In compact mode, table body type drops to 13px and row padding tightens. Never override this per-table; respect the user's appearance preference.", "section": "typography" },
-      { "name": "The 11-Pixel Floor", "body": "No body text below 11px (--text-2xs). Anything smaller fails accessibility for the 50-year-old salon owner who is the target user.", "section": "typography" },
-      { "name": "The Flat-By-Default Rule", "body": "Cards at rest carry no shadow. They sit on the page through tone and border. Shadows appear as a response to state (hover, focus, raised over the page, modal-on-overlay) or to identify a floating element (popover, dropdown). A static box-shadow: var(--shadow-md) on a default card is wrong.", "section": "elevation" },
-      { "name": "The Tonal-First Rule", "body": "When a designer wants to make something 'stand out', the first move is always tone, not shadow. Step the surface up one ramp tier (Graphite 50 → Graphite 100, or Midnight Shell → Midnight Surface). Reach for shadow only when tone has run out.", "section": "elevation" },
-      { "name": "The Dark-Mode-Shadow Doubling Rule", "body": "Shadow color in dark mode is alpha 0.55, not 0.10. Light-mode shadow values copied unchanged into dark mode will be invisible.", "section": "elevation" }
+      {
+        "name": "The One Voice Rule",
+        "body": "Lamplight Indigo covers less than 10% of any screen's pixels. Its rarity is the point. Two indigo elements means one of them becomes a ghost button or a neutral tag.",
+        "section": "colors"
+      },
+      {
+        "name": "The Palette-Only Rule",
+        "body": "Color literals live in palette.css and nowhere else. semantic.css binds roles to palette steps or a color-mix() of one; components read only --lume-* roles or the utilities built on them. npm run ds:check fails a literal or a palette step anywhere else. A deliberate exception carries ds-ignore: <reason> on its line.",
+        "section": "colors"
+      },
+      {
+        "name": "The Both-Themes Rule",
+        "body": "Every screen ships in light and dark from day one. Dark mode is not a stretch goal or a launch-week follow-up. If a component looks fine in light and broken in dark, the component is broken.",
+        "section": "colors"
+      },
+      {
+        "name": "The Off-Palette Receipt Rule",
+        "body": "Receipt Paper is deliberately off-palette and stays that way. Do not harmonize it into the graphite family.",
+        "section": "colors"
+      },
+      {
+        "name": "The Plain-Italian Rule",
+        "body": "UI copy is written in Italian. Use English only when no Italian word fits (\"dashboard\" is fine; \"appuntamento\" beats \"appointment\"). No abbreviations in labels (write \"appuntamento\", never \"appt\"). No jargon. Copy reads like a colleague speaking, not a software menu.",
+        "section": "typography"
+      },
+      {
+        "name": "The Density Switch Rule",
+        "body": "Tables respect the global data-density attribute on <html>. In compact mode, globals.css drops every table's body type to 13px and tightens row padding (2px vertical in body cells, 6px in headers). Never override this per table; respect the user's appearance preference.",
+        "section": "typography"
+      },
+      {
+        "name": "The 11-Pixel Floor",
+        "body": "No text below 11px (--text-2xs). Arbitrary text-[9px] and text-[10px] fail accessibility for the 50-year-old salon owner who is the target user, and are removed on contact.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "Cards at rest carry a hairline ring and no drop shadow. Clickable cards darken the ring on hover; nothing lifts. Shadows mark floating layers. A box-shadow: var(--shadow-md) on a card at rest is wrong.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Tonal-First Rule",
+        "body": "When something needs to stand out, the first move is tone. Step the surface up one tier (shell to panel, or Midnight Panel to Midnight Raised). Reach for shadow only when the element floats.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Dark-Mode-Shadow Doubling Rule",
+        "body": "Shadow color in dark mode is alpha 0.55, not 0.08. Light-mode shadow values copied unchanged into dark mode are invisible.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Overlay Ladder",
+        "body": "bg-hover (pointer is here), bg-active (selected or pressed) and bg-strong (hover on selected) are the text color at 4/7/10% (light) or 6/10/14% (dark). Because they are translucent they read on every surface step. Use them for every hover and selection fill; a fixed grey is wrong.",
+        "section": "components"
+      },
+      {
+        "name": "The Edge Rule",
+        "body": "A control's outline is an inset ring, box-shadow: inset 0 0 0 1px var(--lume-edge) (utility edge), never a CSS border and never an outer ring: an outer ring is clipped by any scrolling parent (modal bodies), and a border changes the box. Hover darkens it to --lume-edge-hover; focus turns it indigo with a 3px inset --lume-accent-muted halo. Fields get all of this from the control recipe.",
+        "section": "components"
+      },
+      {
+        "name": "The One-Selected Rule",
+        "body": "\"This one is chosen\" has one look everywhere: the selected recipe (bg-active, full-strength text, weight 500) on nav rows, tabs, segments, list options, date cells, chips and <Button pressed>. \"Today\" or \"current\" without being chosen is marker-current (a ring, no fill). \"Done\" or \"on\" is marker-done: checkboxes, switches and finished steps fill with the text color. Inverted dark chips and indigo washes as selection are retired.",
+        "section": "components"
+      },
+      {
+        "name": "The Hairline Rule",
+        "body": "Dividers between rows and sections are 1px border-line (text at 8%). Cards at rest sit on a --lume-line inset ring, no drop shadow.",
+        "section": "components"
+      },
+      {
+        "name": "The Float Rule",
+        "body": "Menus, popovers, selects and pickers are <FloatingPanel> (surface-float: raised fill, 12px radius, float shadow, no CSS border), placed with useAnchoredPopover. They enter with a fade and a 4px drift over 200ms and leave in 120ms, both on --ease-out; reduced motion keeps only the fade. Every floating layer renders through <Portal> on a named tier (z-dropdown, z-popover, z-modal, z-tooltip, z-toast), never a numeric z-index, so no ancestor's stacking context can trap it. Tooltips are inverted chips (the text color as fill, 12px medium, 8px radius) that fade and scale in from 0.95 and swap in place inside a delay group.",
+        "section": "components"
+      },
+      {
+        "name": "The Glide Rule",
+        "body": "Segmented toggles (<ToggleButton>), tabs (<TabBar>/<TabButton>) and the sidebar share one selected fill that slides to the new item: --duration-glide 180ms, --ease-glide cubic-bezier(0.2, 0, 0, 1) (the sidebar uses the spring below). Reduced motion snaps.",
+        "section": "components"
+      },
+      {
+        "name": "The Hover-Glide Rule",
+        "body": "In any list of rows (sidebar, menus, selects, the command palette, toggles, tabs) hover is one highlight that follows the pointer from row to row, fading in where the pointer enters; rows paint no hover fill of their own. It also follows keyboard focus and arrow-key highlight. Built once in useHoverGlide.ts plus the .hover-glide class. In toggles and tabs it is born at the selected item and hides over it. Motion is --ease-spring over --duration-spring (500ms): EDL's measured spring (stiffness 500, damping 36), 1.4% overshoot. It is the only spring in the system and is reserved for this highlight and the sidebar's selected fill; never for layout, entrances or the calendar grid. Reduced motion keeps only the fade.",
+        "section": "components"
+      },
+      {
+        "name": "The Motion Ladder Rule",
+        "body": "Admin UI moves at --duration-fast (120ms: hover, press, color, exits), --duration-base (200ms: panels and dialogs entering) or --duration-slow (320ms: larger changes). --ease-out carries entrances and responses to the user; --ease-in-out carries something moving between two on-screen positions. Two durations sit outside that ladder: --duration-enter (400ms) for staged entrances outside the admin app (sign-in, onboarding, welcome) and --duration-count (600ms) for a value animating to its target (a count-up, a bar filling). motion/react code reads the same values from DURATION and EASE_* in motion.ts. A raw millisecond value or a cubic-bezier() literal in a component fails ds:check.",
+        "section": "components"
+      },
+      {
+        "name": "The State-Dot Rule",
+        "body": "Success, warning and danger appear as a small dot or icon beside a neutral word (<StatusDot>: a 6px dot in the tone's ink beside full-strength text), never as pastel pills or colored text blocks. Color is never the only signal.",
+        "section": "components"
+      },
+      {
+        "name": "The Identity-Color Rule",
+        "body": "Quiet is not colorless. Color that helps recognition stays, as soft tints and small marks: client colors (a dot beside the name, or the appointment tint when the calendar colors by client), service and category hues on appointments, chart series, colored icons where they speed up scanning. Product previews on the landing page show the app in full color, never as grey wireframes. What the rules above restrict is indigo (actions and focus) and status color (dots beside words).",
+        "section": "components"
+      },
+      {
+        "name": "The 36-Pixel Rule",
+        "body": "A toolbar mixes md and only md. If a toolbar visually mixes heights, one of the controls bypasses the token. Fix it before shipping. On touch screens (pointer: coarse) md grows to 44px by itself, which meets PRODUCT.md's 44×44 target.",
+        "section": "components"
+      },
+      {
+        "name": "The Token-Or-Primitive Rule",
+        "body": "A new control reads --lume-control-h-md directly, or delegates to a component that does: <Button>, <Searchbar>, <ToggleButton>, <DropdownMenu>, <FormInput>, <Select>, or the control-md recipe. Raw h-9, h-10, size-9 or py-2 heights on toolbar controls are forbidden.",
+        "section": "components"
+      },
+      {
+        "name": "The Single-Searchbar Rule",
+        "body": "<Searchbar> is the only searchbar. Pass value and onChange for local filters (table toolbars, grid filters); omit them for the global cmd+K searchbar. Never rebuild an <input> with a leading search icon: it always drifts in height, padding or focus color.",
+        "section": "components"
+      },
+      {
+        "name": "The Icon-Only Square Rule",
+        "body": "An icon-only control is square (width equals height, padding 0) with a 16px lucide icon. Icon-only ghost buttons rest in muted text so a column of them stays quiet, and every icon-only button shows its aria-label as a tooltip.",
+        "section": "components"
+      },
+      {
+        "name": "The Lg-Off-Limits Rule",
+        "body": "Inside /admin/*, never use lg. The reception PC is the daily driver and 36 is the comfortable density there.",
+        "section": "components"
+      }
     ],
     "dos": [
-      "Do use .btn-primary and .btn-secondary from globals.css for every button in the admin app. They are the source of truth.",
-      "Do route every color, surface, border, and text decision through the --lume-* semantic layer. Components must never reference --color-brand-primary-500 or oklch(...) directly.",
-      "Do treat Lamplight Indigo as a rare event. If a screen has more than one indigo element, demote one to ghost or graphite.",
+      "Do build screens from the components in the shared/ui catalog: <Button>, <FormInput>, <Select>, <TabBar>, <ToggleButton>, <ListBox>, <FloatingPanel>, <Modal>, <Callout>, <StatusDot>, <Tag>, <EmptyState>, <PageHeader>, <Searchbar> and tableStyles. They are the source of truth.",
+      "Do route every color, surface, border and text decision through the --lume-* layer. Write the theme utility where one exists (bg-hover, bg-active, border-line, edge, bg-danger-soft, text-danger-strong, bg-accent-soft, bg-receipt), and the variable form where none does (text-[var(--lume-text-secondary)], bg-[var(--lume-surface-raised)]).",
+      "Do treat Lamplight Indigo as a rare event. If a screen has more than one indigo element, demote one to ghost or neutral.",
       "Do ship every component in light and dark from day one. Dark mode is not a follow-up.",
       "Do use tonal layering before reaching for shadow. Step the surface up a tier first.",
       "Do write UI copy in Italian, in the voice of a colleague speaking, not a software menu.",
       "Do push shadow alpha to 0.55 in dark mode. Lower values are invisible against the midnight surfaces.",
-      "Do pair every status color with an icon and text. Color is never the only signal (operator color-blindness assumption holds).",
-      "Do preserve the Receipt Paper aesthetic on Fiche surfaces. The off-palette warm white is intentional."
+      "Do pair every status color with an icon and a word. Color is never the only signal (assume an operator is color-blind).",
+      "Do take every duration and curve from the motion tokens (--duration-*, --ease-*, or DURATION and EASE_* in motion.ts).",
+      "Do render every floating layer (dropdown, popover, dialog, tooltip, toast, drawer, lightbox, drag ghost) through <Portal> on a named z tier.",
+      "Do run npm run check, which includes ds:check, and mark a deliberate exception with ds-ignore: <reason> on its line.",
+      "Do preserve the Receipt Paper aesthetic on fiche surfaces. The off-palette warm white is intentional."
     ],
     "donts": [
-      "Don't use the legacy <FormButton> or <FormInput> for new screens. They use blue gradients, border-2, hover scales, and inner shimmer animations that are forbidden by this system. Migrate them on contact rather than copying their patterns.",
-      "Don't apply bg-gradient-to-r to buttons, cards, or any UI surface. The only sanctioned gradients are --lume-gradient-hero (landing background) and --lume-gradient-accent (decorative use only).",
-      "Don't use .gradient-text. Animated gradient text is rejected; emphasis comes from weight and size, not from background-clip: text. The class exists for legacy reasons; remove on contact.",
-      "Don't use raw zinc-*, blue-*, red-*, slate-* Tailwind utilities. Those are the drift that the token system replaced. Use semantic Lume utilities (bg-surface, text-secondary, border-flat) or extend the semantic layer.",
-      "Don't use border-left or border-right greater than 1px as a colored accent on cards, list items, callouts, or alerts. Side-stripe borders are forbidden. Use full borders, background tints, or leading icons instead.",
+      "Don't use the shadcn bridge utilities for Lume roles. text-secondary paints the secondary button's fill (white in light mode), and bg-muted, bg-accent and text-muted-foreground bypass the overlay ladder. The bridge exists only for the last shadcn component and goes in Phase C. bg-surface, text-body and border-flat are not utilities at all.",
+      "Don't use raw zinc-*, blue-*, red-*, slate-* Tailwind utilities, palette --color-* steps, or color literals in components. They are the drift the token system replaced, and ds:check fails them.",
+      "Don't apply gradients to buttons, cards or any UI surface. The only sanctioned gradients are --lume-gradient-hero (the landing stage) and --lume-gradient-accent (decorative only). No gradient text: emphasis comes from weight and size, never background-clip: text.",
+      "Don't lift, glow or scale up on hover. Cards darken their ring; buttons change their fill.",
+      "Don't revive the legacy helpers left in globals.css (.glass-effect, .feature-card, .pricing-card, .shadow-elegant, .accent-line, .grain-overlay, the marquee and mobile-* classes). Nothing uses them, and .feature-card lifts on hover.",
+      "Don't use border-left or border-right greater than 1px as a colored accent on cards, list items, callouts or alerts. Side-stripe borders are forbidden. Use a full ring, a tint, or a leading icon.",
       "Don't nest cards. A card inside a card is a structural failure.",
-      "Don't use modals as the first answer for any flow. Exhaust inline and progressive options first; <Modal> is reserved for genuinely blocking decisions.",
-      "Don't use --text-[9px], --text-[10px], or arbitrary pixel-sized text utilities below 11px. The 11-pixel floor is non-negotiable.",
-      "Don't ship with a bouncy spring or elastic easing. Use --ease-out (quartic) or --ease-in-out from primitives.css. No cubic-bezier(...) literals in component files.",
-      "Don't reproduce any of the Anti-references named in PRODUCT.md: no Treatwell-Stiv-Area-Salon density, no pink/gold luxury-salon brochure aesthetic, no resurrected --salon-* Synergia tokens, no shadcn-card-on-cream generic SaaS template.",
-      "Don't sit a dark surface on #000. Use Midnight Shell (oklch(0.148 0.007 265)) at minimum. Pure black causes optical vibration against the indigo accent and reads as cheap."
+      "Don't reach for a modal first. Exhaust inline and progressive options; <Modal> is for decisions that block (a delete confirmation, a create or edit form that must finish before the page continues).",
+      "Don't use text-[9px], text-[10px] or any arbitrary text size below 11px. The 11-pixel floor is non-negotiable.",
+      "Don't ship a bouncy spring or elastic easing. The one exception is the near-critical --ease-spring of the Hover-Glide Rule. No raw millisecond values and no cubic-bezier(...) literals in component files.",
+      "Don't use a numeric or arbitrary z-index (z-50, z-[60], inline zIndex). Pick the semantic tier, or add one in primitives.css.",
+      "Don't build anything that looks like the incumbent salon software (Treatwell Connect, Stiv, Area Salon, Imaginsalon): cluttered Windows-era forms, dropdowns nested four deep, gray gradients, tiny grid lines, every pixel filled with controls. If a screen ends up looking like one of these, redesign it.",
+      "Don't drift into the \"salon software\" aesthetic: pink and gold gradients, scissor icons, stock photos of women with foils, script display fonts, cream-and-gold \"luxury\" palettes. Lume is software, not a salon brochure.",
+      "Don't resurrect the previous Lume identity: Cormorant Garamond display type, \"Synergia della Bellezza\" naming, the gold and cream --salon-* tokens.",
+      "Don't reach for generic SaaS templates: pastel illustrations of people high-fiving, hero metrics with gradient sparklines, \"trusted by 1000+ teams\" social-proof bars, out-of-the-box shadcn-card-on-cream.",
+      "Don't sit a dark surface on #000. Midnight Shell (oklch(0.148 0.007 265)) is the floor. Pure black vibrates against the indigo accent and reads as cheap."
     ]
   }
 }

@@ -25,6 +25,8 @@ export interface SalonSettings {
   public_email: string | null;
   logo_url: string | null;
   favicon_url: string | null;
+  /** Wide photo at the top of the client app's home. Written by /api/settings/media. */
+  cover_url: string | null;
   brand_color: string | null;
   fiscal: SalonFiscal;
   // M4 additions
@@ -71,6 +73,7 @@ const EMPTY: SalonSettings = {
   public_email: null,
   logo_url: null,
   favicon_url: null,
+  cover_url: null,
   brand_color: null,
   fiscal: {},
   slot_granularity_min: 15,

@@ -10,6 +10,9 @@ import { PhoneNumber } from '@/lib/components/shared/ui/forms/PhoneNumber';
 import { FormInput } from '@/lib/components/shared/ui/forms/FormInput';
 import { Field } from '@/lib/components/shared/ui/forms/Field';
 import { Button } from '@/lib/components/shared/ui/Button';
+import { PhotoField } from '@/lib/components/shared/ui/forms/PhotoField';
+import { uploadSalonMedia, removeSalonMedia } from '@/lib/media/uploadSalonMedia';
+import { applyAvatarLocally } from '@/lib/media/applyAvatar';
 import type { Operator } from '@/lib/types/Operator';
 
 interface EditOperatorModalProps {
@@ -54,7 +57,10 @@ export function EditOperatorModal({ isOpen, onClose, editedOperator, onEditedOpe
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { password: _pw, ...toUpdate } = editedOperator as any;
-      await updateOperator(selectedOperator.id, { ...selectedOperator, ...toUpdate });
+      // The photo is saved on its own by the media route; writing the copy held
+      // by this form would put the previous photo back.
+      const { avatar_url: _avatar, ...fields } = { ...selectedOperator, ...toUpdate };
+      await updateOperator(selectedOperator.id, fields);
       messagePopup.getState().success('Operatore aggiornato con successo!');
       onClose();
     } catch {
@@ -83,6 +89,11 @@ export function EditOperatorModal({ isOpen, onClose, editedOperator, onEditedOpe
   // by that user's Profilo and synced server-side via /api/preferences. Keep
   // them read-only here so the salon owner can't shadow-edit someone's profile.
   const linkedToUser = !!selectedOperator?.user_id;
+  // The photo is saved as soon as it is picked (no Salva), and it is the same
+  // photo as the linked user's profile: the media route writes both.
+  const liveOperator = useOperatorsStore((s) => s.operators.find((o) => o.id === selectedOperator?.id));
+  const avatarUrl = liveOperator?.avatar_url ?? selectedOperator?.avatar_url ?? null;
+  const initials = `${(editedOperator.firstName ?? '').charAt(0)}${(editedOperator.lastName ?? '').charAt(0)}`.toUpperCase();
 
 
   return (
@@ -107,8 +118,28 @@ export function EditOperatorModal({ isOpen, onClose, editedOperator, onEditedOpe
       <div className="flex flex-col gap-6">
         {linkedToUser && (
           <Callout>
-            Nome, email, telefono e immagine sono modificati da questo operatore dal proprio profilo.
+            Nome, email e telefono sono modificati da questo operatore dal proprio profilo. La foto è la stessa del suo profilo: se la cambi qui, cambia anche lì.
           </Callout>
+        )}
+
+        {selectedOperator && (
+          <PhotoField
+            shape="circle"
+            url={avatarUrl}
+            initials={initials}
+            alt={`${editedOperator.firstName ?? ''} ${editedOperator.lastName ?? ''}`.trim()}
+            hint="Nell'app clienti appare tonda e piccola: scegli una foto con il viso al centro. Si salva subito."
+            onUpload={async (file) => {
+              const url = await uploadSalonMedia('avatar', file, selectedOperator.id);
+              await applyAvatarLocally({ operatorId: selectedOperator.id, userId: selectedOperator.user_id }, url);
+              messagePopup.getState().success('Foto caricata');
+            }}
+            onRemove={async () => {
+              await removeSalonMedia('avatar', selectedOperator.id);
+              await applyAvatarLocally({ operatorId: selectedOperator.id, userId: selectedOperator.user_id }, null);
+              messagePopup.getState().success('Foto rimossa');
+            }}
+          />
         )}
 
         <div className="flex flex-col sm:flex-row items-start gap-6 w-full">

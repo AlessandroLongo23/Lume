@@ -1,0 +1,55 @@
+{
+  "expo": {
+    "name": "Lume",
+    "slug": "lume",
+    "scheme": "lume",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "app.lume.clienti",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Lume usa la fotocamera per leggere il codice QR che ti mostra il salone."
+      }
+    },
+    "android": {
+      "package": "app.lume.clienti",
+      "adaptiveIcon": {
+        "backgroundColor": "#F9FAFB",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-secure-store",
+      "expo-image",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F9FAFB",
+          "dark": {
+            "backgroundColor": "#0E0F12"
+          },
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 120
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Lume usa la fotocamera per leggere il codice QR che ti mostra il salone.",
+          "recordAudioAndroid": false
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

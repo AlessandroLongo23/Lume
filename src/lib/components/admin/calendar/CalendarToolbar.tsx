@@ -62,17 +62,20 @@ export function CalendarToolbar({ onAddFerie }: CalendarToolbarProps = {}) {
   }
 
   return (
-    <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 pb-3">
+    // Three columns from lg up: hover readout | date navigation, centred | view toggle.
+    // The two side columns share the free width equally, so the middle one is
+    // centred on the toolbar whatever their contents. Below lg it wraps.
+    <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 pb-3 lg:grid lg:grid-cols-[1fr_auto_1fr]">
 
-      {/* Left: today / prev / next / date title (click opens the date picker) */}
-      <div data-tour="calendar-date-nav" className="flex items-center gap-1 min-w-0">
-        <Button
-          variant="secondary"
-          onClick={goToToday}
-          className="mr-1"
-        >
-          Oggi
-        </Button>
+      {/* Left: live hover readout */}
+      <div className="hidden lg:flex items-center min-w-0">
+        <div className="hidden xl:block">
+          <HoveredTimePreview />
+        </div>
+      </div>
+
+      {/* Centre: prev / date title (click opens the date picker, with "Torna a oggi") / next */}
+      <div data-tour="calendar-date-nav" className="flex items-center justify-center gap-1 min-w-0">
         <Button
           variant="ghost"
           iconOnly
@@ -80,14 +83,6 @@ export function CalendarToolbar({ onAddFerie }: CalendarToolbarProps = {}) {
           onClick={navigatePrev}
         >
           <ChevronLeft />
-        </Button>
-        <Button
-          variant="ghost"
-          iconOnly
-          aria-label="Successivo"
-          onClick={navigateNext}
-        >
-          <ChevronRight />
         </Button>
 
         {/* Date label opens a dropdown to pick year / month / day */}
@@ -107,13 +102,19 @@ export function CalendarToolbar({ onAddFerie }: CalendarToolbarProps = {}) {
           }}
           onGoToToday={goToToday}
         />
+
+        <Button
+          variant="ghost"
+          iconOnly
+          aria-label="Successivo"
+          onClick={navigateNext}
+        >
+          <ChevronRight />
+        </Button>
       </div>
 
-      {/* Right: live hover readout + view toggle + operator filter */}
-      <div className="ml-auto flex items-center justify-end gap-2 min-w-0">
-        <div className="hidden xl:block mr-2">
-          <HoveredTimePreview />
-        </div>
+      {/* Right: view toggle + operator filter */}
+      <div className="ml-auto lg:ml-0 flex items-center justify-end gap-2 min-w-0">
         <ToggleButton
           ariaLabel="Vista del calendario"
           options={[...VIEW_VALUES]}

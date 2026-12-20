@@ -10,6 +10,8 @@ import { FormInput } from '@/lib/components/shared/ui/forms/FormInput';
 import { useSalonSettingsStore } from '@/lib/stores/salonSettings';
 import { useSubscriptionStore } from '@/lib/stores/subscription';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
+import { PhotoField } from '@/lib/components/shared/ui/forms/PhotoField';
+import { uploadSalonMedia, removeSalonMedia } from '@/lib/media/uploadSalonMedia';
 
 const LOGO_ACCEPT = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'];
 const FAVICON_ACCEPT = ['image/png', 'image/x-icon', 'image/vnd.microsoft.icon', 'image/svg+xml'];
@@ -126,6 +128,7 @@ export function BrandingPanel() {
   const isLoading = useSalonSettingsStore((s) => s.isLoading);
   const settings = useSalonSettingsStore((s) => s.settings);
   const updateSettings = useSalonSettingsStore((s) => s.updateSettings);
+  const applyLocal = useSalonSettingsStore((s) => s.applyLocal);
 
   const [color, setColor] = useState<string>(settings?.brand_color ?? '');
   const [savingColor, setSavingColor] = useState(false);
@@ -172,6 +175,28 @@ export function BrandingPanel() {
           url={settings?.logo_url ?? null}
           accept={LOGO_ACCEPT}
           description="PNG, JPEG, WebP o SVG. Max 5 MB. Consigliato 512×512 o vettoriale."
+        />
+      </SettingsCard>
+
+      <SettingsCard
+        title="Foto di copertina"
+        description="La foto grande in cima alla home dell'app clienti, con il nome del salone sopra."
+      >
+        <PhotoField
+          shape="wide"
+          url={settings?.cover_url ?? null}
+          alt="Foto di copertina del salone"
+          hint="Una foto orizzontale del salone o del lavoro. La parte bassa resta più scura per far leggere il nome."
+          onUpload={async (file) => {
+            const url = await uploadSalonMedia('cover', file);
+            applyLocal({ cover_url: url });
+            messagePopup.getState().success('Foto caricata');
+          }}
+          onRemove={async () => {
+            await removeSalonMedia('cover');
+            applyLocal({ cover_url: null });
+            messagePopup.getState().success('Foto rimossa');
+          }}
         />
       </SettingsCard>
 

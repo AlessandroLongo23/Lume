@@ -26,9 +26,11 @@ interface WeekViewProps {
   /** Resolves the effective weekly schedule for one operator. */
   getScheduleFor: (operatorId: string) => DaySchedule[];
   gridBounds: { startHour: number; endHour: number };
+  /** Opens that day in the day view (the day headers are buttons). */
+  onDayClick?: (day: Date) => void;
 }
 
-export function WeekView({ selectedDate, selectedOperatorId, onSlotSelected, onFicheSelected, onCreateUnavailability, onSelectUnavailability, getScheduleFor, gridBounds }: WeekViewProps) {
+export function WeekView({ selectedDate, selectedOperatorId, onSlotSelected, onFicheSelected, onCreateUnavailability, onSelectUnavailability, getScheduleFor, gridBounds, onDayClick }: WeekViewProps) {
   const operators = useOperatorsStore((s) => s.operators);
   const fiches = useFichesStore((s) => s.fiches);
   const setHoveredTime = useCalendarStore((s) => s.setHoveredTime);
@@ -47,7 +49,13 @@ export function WeekView({ selectedDate, selectedOperatorId, onSlotSelected, onF
         key: day.toISOString(),
         label: capitalize(formatDateString(day, 'EEEE d MMMM')),
         header: (
-          <span className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onDayClick?.(day)}
+            aria-label={`Apri ${formatDateString(day, 'EEEE d MMMM')} nella vista giorno`}
+            // ds-ignore: week view day header, a date label that opens the day view, not a control-sized button
+            className="-mx-2 px-2 py-1 flex items-center gap-1.5 rounded-md cursor-pointer hover:bg-hover transition-colors duration-[var(--duration-fast)] ease-[var(--ease-out)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--lume-ring-focus)]"
+          >
             <span className="text-[var(--lume-text-secondary)] font-normal">
               {capitalize(formatDateString(day, 'EEE'))}
             </span>
@@ -59,11 +67,11 @@ export function WeekView({ selectedDate, selectedOperatorId, onSlotSelected, onF
             >
               {formatDateString(day, 'd')}
             </span>
-          </span>
+          </button>
         ),
       };
     }),
-    [weekDays]
+    [weekDays, onDayClick]
   );
 
   // All fiches for this operator within the week
