@@ -4,8 +4,11 @@ import { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { useCalendarDragStore } from '@/lib/stores/calendarDrag';
 import { useOperatorsStore } from '@/lib/stores/operators';
+import { useFichesStore } from '@/lib/stores/fiches';
 import { isWarningReason } from '@/lib/utils/calendar-conflicts';
 import { Portal } from '@/lib/components/shared/ui/Portal';
+import { withPatch } from '@/lib/types/withPatch';
+import { FicheBlock } from './FicheBlock';
 
 interface CalendarDragGhostProps {
   /** Pixels per slot row (32 today). */
@@ -19,18 +22,28 @@ interface CalendarDragGhostProps {
  * Reads the preview from the calendarDrag store and locates the right slot
  * cell in the DOM to position itself, so it works for both DayView (operator
  * columns) and WeekView (day columns).
+ *
+ * A move draws the fiche exactly as it will look once placed (a FicheBlock in
+ * preview mode), with no outline or tint of its own. A resize draws nothing
+ * here: the block redraws itself with the previewed times. Both keep the
+ * readout chip, the one place that says when a drop is not allowed.
  */
 export function CalendarDragGhost({ pixelsPerSlot, timeStep }: CalendarDragGhostProps) {
   const active = useCalendarDragStore((s) => s.active);
   const preview = useCalendarDragStore((s) => s.preview);
   const conflict = useCalendarDragStore((s) => s.conflict);
   const operators = useOperatorsStore((s) => s.operators);
+  const kind = useCalendarDragStore((s) => s.kind);
+  const ficheId = useCalendarDragStore((s) => s.ficheId);
+  const fiche = useFichesStore((s) => s.fiches.find((f) => f.id === ficheId) ?? null);
 
-  // Force re-render on scroll/resize so the ghost stays glued to the slot.
-  const [tick, setTick] = useState(0);
+  // Force re-render on scroll/resize so the ghost stays glued to the slot. The
+  // state holds the time of the last frame, which also says whether the
+  // previewed slot is in the past (render must not read the clock itself).
+  const [now, setNow] = useState(0);
   useEffect(() => {
     if (!active) return;
-    const onChange = () => setTick((t) => t + 1);
+    const onChange = () => setNow(Date.now());
     window.addEventListener('scroll', onChange, true);
     window.addEventListener('resize', onChange);
     let raf = 0;
@@ -118,24 +131,52 @@ export function CalendarDragGhost({ pixelsPerSlot, timeStep }: CalendarDragGhost
     : warning
       ? 'var(--lume-warning-fg)'
       : 'var(--lume-accent)';
-  const bg = `color-mix(in oklab, ${accent} 16%, transparent)`;
 
-  // Use tick to keep the linter happy / force the recompute.
-  void tick;
+  // A move: the fiche's services at their previewed times, drawn as the block.
+  const isMove = kind === 'move-block' || kind === 'move-service';
+  const movedServices =
+    isMove && fiche
+      ? preview
+          .map((p) => {
+            const fs = fiche.getFicheServices().find((f) => f.id === p.ficheServiceId);
+            return fs
+              ? withPatch(fs, {
+                  operator_id: p.operatorId,
+                  start_time: p.start.toISOString(),
+                  end_time: p.end.toISOString(),
+                  duration: Math.round((p.end.getTime() - p.start.getTime()) / 60_000),
+                })
+              : null;
+          })
+          .filter((fs) => fs !== null)
+          .sort((a, b) => a.start_time.localeCompare(b.start_time))
+      : [];
 
   return (
     <Portal>
       <div
-        className="fixed z-drag pointer-events-none rounded-md"
+        // The box is the slot column at the previewed time, like the cell a
+        // placed block sits in: 1px below the row line (the block lifts itself 1px).
+        className="fixed z-drag pointer-events-none"
         style={{
-          left: rect.left + 2,
-          top: topPx,
-          width: rect.width - 4,
+          left: rect.left,
+          top: topPx + 1,
+          width: rect.width,
           height: heightPx,
-          background: bg,
-          boxShadow: `inset 0 0 0 2px ${accent}`,
         }}
       >
+        {fiche && movedServices.length > 0 && (
+          <FicheBlock
+            fiche={fiche}
+            operatorServices={movedServices}
+            totalMinutes={totalMinutes}
+            timeStep={timeStep}
+            isPast={first.start.getTime() < now}
+            isBlockDragEligible={false}
+            onSelectFiche={() => {}}
+            preview
+          />
+        )}
         {/* Readout chip: neutral, with a dot carrying the state colour. */}
         {/* ds-ignore: drag readout chip that rides on the ghost, an inverted label like Tooltip; surface-float is a panel and would change its look */}
         <div className="absolute -top-7 left-0 flex items-center gap-1.5 px-2 py-1 rounded-md text-2xs font-medium whitespace-nowrap bg-[var(--lume-text)] text-[var(--lume-panel)] shadow-float">

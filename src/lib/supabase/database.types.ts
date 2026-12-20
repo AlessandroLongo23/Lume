@@ -780,6 +780,7 @@ export type Database = {
           review_request_sent_at: string | null
           review_request_sid: string | null
           review_request_status: string | null
+          revenue_date: string | null
           salon_id: string
           send_review_request: boolean
           status: string | null
@@ -802,6 +803,7 @@ export type Database = {
           review_request_sent_at?: string | null
           review_request_sid?: string | null
           review_request_status?: string | null
+          revenue_date?: string | null
           salon_id: string
           send_review_request?: boolean
           status?: string | null
@@ -824,6 +826,7 @@ export type Database = {
           review_request_sent_at?: string | null
           review_request_sid?: string | null
           review_request_status?: string | null
+          revenue_date?: string | null
           salon_id?: string
           send_review_request?: boolean
           status?: string | null

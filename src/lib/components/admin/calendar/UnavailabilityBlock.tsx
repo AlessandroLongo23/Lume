@@ -22,17 +22,19 @@ export function UnavailabilityBlock({ item, totalMinutes, timeStep, onSelect }: 
       <button
         // ds-ignore: calendar unavailability block, positioned in the grid and as tall as its duration, not a control-sized button
         type="button"
+        data-cal-block
         onClick={(e) => {
           e.stopPropagation();
           onSelect(item);
         }}
-        className="absolute left-0.5 right-0.5 top-0 z-raised flex flex-col items-start justify-start gap-0.5 px-2 py-1 text-left
+        className="absolute left-0.5 right-0.5 -top-px z-raised flex flex-col items-start justify-start gap-0.5 px-2 py-1 text-left
           rounded-md bg-[var(--lume-panel)] text-[var(--lume-text-secondary)]
           shadow-[inset_0_0_0_1px_var(--lume-edge)] hover:shadow-[inset_0_0_0_1px_var(--lume-edge-hover)]
           transition-shadow overflow-hidden cursor-pointer
           focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--lume-ring-focus)]"
         style={{
-          height: `${heightRem}rem`,
+          // Lifted 1px (-top-px) onto the slot's top line, like FicheBlock.
+          height: `calc(${heightRem}rem + 1px)`,
           backgroundImage:
             'repeating-linear-gradient(-45deg, var(--lume-active) 0 1px, transparent 1px 6px)',
         }}

@@ -58,6 +58,18 @@ function getFicheClientMap(): Map<string, string> {
 }
 
 /** True when every after segment exactly matches its before counterpart. */
+/** A fiche service's current times, as a preview segment. */
+function originalSegment(ficheServiceId: string): PreviewSegment | null {
+  const fs = useFicheServicesStore.getState().fiche_services.find((f) => f.id === ficheServiceId);
+  if (!fs) return null;
+  return {
+    ficheServiceId: fs.id,
+    operatorId: fs.operator_id,
+    start: new Date(fs.start_time),
+    end: new Date(fs.end_time),
+  };
+}
+
 function isNoOp(before: PreviewSegment[], after: PreviewSegment[]): boolean {
   if (before.length !== after.length) return false;
   const beforeById = new Map(before.map((b) => [b.ficheServiceId, b]));
@@ -112,6 +124,7 @@ export function useCalendarDrag({ getSchedule, pixelsPerSlot, timeStep, onDrop }
       }
     }
     ctxRef.current = null;
+    delete document.documentElement.dataset.calDragging;
   }, []);
 
   useEffect(() => () => cleanup(), [cleanup]);
@@ -172,15 +185,34 @@ export function useCalendarDrag({ getSchedule, pixelsPerSlot, timeStep, onDrop }
       const deltaMs = deltaSlots * timeStep * 60_000;
 
       const seg = ctx.before[0];
+      const stepMs = timeStep * 60_000;
       let newStart = seg.start.getTime();
       let newEnd = seg.end.getTime();
 
+      // A seam is the line between two back-to-back services of the fiche. Without
+      // cascade, dragging it moves both: one service grows, its neighbour shrinks
+      // by the same amount (and keeps at least one slot).
+      const isSeam = ctx.kind === 'resize-seam-up' || ctx.kind === 'resize-seam-down';
+      const neighbour = isSeam && !cascade
+        ? useFicheServicesStore.getState().fiche_services.find(
+            (fs) =>
+              fs.fiche_id === ctx.ficheId &&
+              fs.operator_id === seg.operatorId &&
+              fs.id !== seg.ficheServiceId &&
+              (ctx.kind === 'resize-seam-up'
+                ? new Date(fs.start_time).getTime() === seg.end.getTime()
+                : new Date(fs.end_time).getTime() === seg.start.getTime()),
+          ) ?? null
+        : null;
+
       if (ctx.kind === 'resize-top' || ctx.kind === 'resize-seam-down') {
         newStart = ctx.resizeOriginalTime + deltaMs;
-        if (newStart >= newEnd) newStart = newEnd - timeStep * 60_000;
+        if (newStart >= newEnd) newStart = newEnd - stepMs;
+        if (neighbour) newStart = Math.max(newStart, new Date(neighbour.start_time).getTime() + stepMs);
       } else if (ctx.kind === 'resize-bottom' || ctx.kind === 'resize-seam-up') {
         newEnd = ctx.resizeOriginalTime + deltaMs;
-        if (newEnd <= newStart) newEnd = newStart + timeStep * 60_000;
+        if (newEnd <= newStart) newEnd = newStart + stepMs;
+        if (neighbour) newEnd = Math.min(newEnd, new Date(neighbour.end_time).getTime() - stepMs);
       }
 
       const previewAnchor: PreviewSegment = {
@@ -191,6 +223,20 @@ export function useCalendarDrag({ getSchedule, pixelsPerSlot, timeStep, onDrop }
       };
 
       const preview: PreviewSegment[] = [previewAnchor];
+
+      if (neighbour) {
+        const nStart = new Date(neighbour.start_time).getTime();
+        const nEnd = new Date(neighbour.end_time).getTime();
+        const moved = ctx.kind === 'resize-seam-up' ? newEnd !== nStart : newStart !== nEnd;
+        if (moved) {
+          preview.push({
+            ficheServiceId: neighbour.id,
+            operatorId: neighbour.operator_id,
+            start: new Date(ctx.kind === 'resize-seam-up' ? newEnd : nStart),
+            end: new Date(ctx.kind === 'resize-seam-up' ? nEnd : newStart),
+          });
+        }
+      }
 
       if (cascade) {
         const allFs = useFicheServicesStore.getState().fiche_services;
@@ -283,6 +329,7 @@ export function useCalendarDrag({ getSchedule, pixelsPerSlot, timeStep, onDrop }
         handlers: { onMove, onUp, onKey: null },
       };
 
+      document.documentElement.dataset.calDragging = '';
       beginStore({
         kind: args.kind as DragKind,
         ficheId: args.ficheId,
@@ -327,7 +374,12 @@ export function useCalendarDrag({ getSchedule, pixelsPerSlot, timeStep, onDrop }
         }
         const cascade = useCalendarDragStore.getState().cascade;
         const { preview, conflict } = computeResizePreview(c, e.clientY, cascade);
-        const beforeSnapshot = c.before;
+        // Every service the resize changes (a seam's neighbour, cascaded ones), in
+        // the preview's order, so a cancel restores all of them and the confirm
+        // dialog pairs each before with its after.
+        const beforeSnapshot = preview.map(
+          (p) => c.before.find((b) => b.ficheServiceId === p.ficheServiceId) ?? originalSegment(p.ficheServiceId) ?? p,
+        );
         const kind = c.kind;
         const ficheId = c.ficheId;
         cleanup();
@@ -357,6 +409,7 @@ export function useCalendarDrag({ getSchedule, pixelsPerSlot, timeStep, onDrop }
         handlers: { onMove, onUp, onKey },
       };
 
+      document.documentElement.dataset.calDragging = '';
       beginStore({
         kind: args.kind as DragKind,
         ficheId: args.ficheId,

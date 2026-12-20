@@ -57,6 +57,7 @@ import { AbbonamentoCell } from '@/lib/components/admin/fiches/AbbonamentoCell';
 import { FicheHistoryTab } from '@/lib/components/admin/fiches/FicheHistoryTab';
 import { ConfirmEditClosedFicheDialog } from '@/lib/components/admin/fiches/ConfirmEditClosedFicheDialog';
 import { formatCurrency } from '@/lib/utils/format';
+import { ToggleButton } from '@/lib/components/shared/ui/ToggleButton';
 import { emitTourEvent } from '@/lib/tutorials/tourEvents';
 import { supabase } from '@/lib/supabase/client';
 import { useCouponsStore } from '@/lib/stores/coupons';
@@ -328,6 +329,8 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
   const [cashGiven, setCashGiven] = useState<number | null>(null);
   const [splits, setSplits] = useState<Split[]>(INITIAL_SPLITS.map((s) => ({ ...s })));
   const [selectedCoupons, setSelectedCoupons] = useState<SelectedCoupon[]>([]);
+  // Closing a past appointment: which day its revenue counts on in reports.
+  const [revenueOn, setRevenueOn] = useState<'appointment' | 'today'>('appointment');
 
   const lastValidBaseRef = useRef<Date | null>(null);
 
@@ -406,6 +409,7 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
     setCashGiven(null);
     setSplits(INITIAL_SPLITS.map((s) => ({ ...s })));
     setSelectedCoupons([]);
+    setRevenueOn('appointment');
     setIsSubmitting(false);
     setPendingAction(null);
     setShowEditConfirm(false);
@@ -458,6 +462,10 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
     const d = new Date(datetimeStr);
     return isNaN(d.getTime()) ? new Date() : d;
   }, [datetimeStr]);
+
+  // An appointment from an earlier day being closed now (paid later, maybe by
+  // someone else): ask which day the revenue counts on, as the old software did.
+  const closingLate = !isCompleted && format(baseTime, 'yyyy-MM-dd') < format(new Date(), 'yyyy-MM-dd');
 
   // Each service holds its own absolute start_time (set on load, when added, or
   // when the appointment is moved via the Data e ora field). end_time is derived
@@ -994,7 +1002,8 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
         if (sel.amount > 0) await applyCoupon(sel.coupon.id, ficheId, sel.amount);
       }
 
-      await closeFiche(ficheId, salonId, payments);
+      const revenueDate = closingLate && revenueOn === 'today' ? format(new Date(), 'yyyy-MM-dd') : null;
+      await closeFiche(ficheId, salonId, payments, revenueDate);
       // Advances the "Conferma pagamento" step of the incassa-fiche guide.
       emitTourEvent('fiche:closed');
       onClose();
@@ -1803,6 +1812,27 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
                   selected={selectedCoupons}
                   onSelectedChange={setSelectedCoupons}
                 />
+                {closingLate && (
+                  <div>
+                    <p className="text-xs font-medium text-[var(--lume-text-secondary)] mb-3">
+                      Registra l&apos;incasso nel giorno
+                    </p>
+                    <ToggleButton
+                      options={['appointment', 'today']}
+                      labels={[
+                        `Dell'appuntamento · ${format(baseTime, 'd MMM', { locale: it })}`,
+                        `Di oggi · ${format(new Date(), 'd MMM', { locale: it })}`,
+                      ]}
+                      value={revenueOn}
+                      ariaLabel="Giorno in cui registrare l'incasso"
+                      onChange={setRevenueOn}
+                      className="w-full"
+                    />
+                    <p className="mt-2 text-xs text-[var(--lume-text-muted)]">
+                      Conta nel bilancio e nelle statistiche di quel giorno.
+                    </p>
+                  </div>
+                )}
                 <FichePaymentPanel
                   total={effectiveTotal}
                   view={paymentView}

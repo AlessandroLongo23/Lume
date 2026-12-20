@@ -1,10 +1,12 @@
 'use client';
 
-import { useMemo } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
 import { it as itLocale } from 'date-fns/locale';
-import { GripVertical, ChevronUp, ChevronDown, Info, Globe, Check } from 'lucide-react';
+import { GripVertical, Info, Globe, Check } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
+import { DURATION, EASE_OUT, SPRING_POP } from '@/lib/const/motion';
 import { useServicesStore } from '@/lib/stores/services';
 import { useServiceCategoriesStore } from '@/lib/stores/service_categories';
 import { useClientsStore } from '@/lib/stores/clients';
@@ -16,9 +18,10 @@ import { Tooltip } from '@/lib/components/shared/ui/Tooltip';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
 import { DEFAULT_CATEGORY_COLOR } from '@/lib/const/category-colors';
 import { colorForClient } from '@/lib/utils/clientColor';
-import { laneStyle } from '@/lib/utils/calendar-lanes';
+import { FULL_WIDTH, laneStyle, type LanePlacement } from '@/lib/utils/calendar-lanes';
 import { ClientColorDot } from '@/lib/components/admin/clients/ClientColorDot';
 import type { Fiche } from '@/lib/types/Fiche';
+import { withPatch } from '@/lib/types/withPatch';
 import { FicheStatus } from '@/lib/types/ficheStatus';
 import type { FicheService } from '@/lib/types/FicheService';
 
@@ -32,13 +35,15 @@ interface FicheBlockProps {
   /** Vertical offset (in rem) from the anchor slot's top — non-zero when the run
    *  starts at a time not aligned to the current granularity (e.g. 11:15 with 10-min slots). */
   topOffsetRem?: number;
-  /** Side-by-side placement when the operator is double booked (default: full width). */
-  lane?: number;
-  laneCount?: number;
+  /** Horizontal placement when the operator is double booked (default: full width). */
+  placement?: LanePlacement;
   isPast: boolean;
   /** True when the operator-filtered services equal the entire fiche AND are contiguous. */
   isBlockDragEligible: boolean;
   onSelectFiche: () => void;
+  /** Drawn by the drag ghost at the drop target: looks exactly like the placed
+   *  block, without interaction or drag state. */
+  preview?: boolean;
 }
 
 /** Move threshold (px) to distinguish click from drag. */
@@ -51,15 +56,15 @@ function tint(color: string, percent: number): string {
 
 export function FicheBlock({
   fiche,
-  operatorServices,
-  totalMinutes,
+  operatorServices: baseServices,
+  totalMinutes: baseTotalMinutes,
   timeStep,
-  topOffsetRem = 0,
-  lane = 0,
-  laneCount = 1,
+  topOffsetRem: baseTopOffsetRem = 0,
+  placement = FULL_WIDTH,
   isPast,
   isBlockDragEligible,
   onSelectFiche,
+  preview = false,
 }: FicheBlockProps) {
   const router = useRouter();
   const services = useServicesStore((s) => s.services);
@@ -68,12 +73,52 @@ export function FicheBlock({
   const updateClient = useClientsStore((s) => s.updateClient);
   const colorByClient = useSalonSettingsStore((s) => s.settings?.color_by_client ?? true);
   const { beginMove, beginResize } = useCalendarDragContext();
+  // The service under the pointer and its edge nearest to it: that edge's
+  // resize tab comes out. Updated only when either changes.
+  const [hoveredEdge, setHoveredEdge] = useState<{ id: string; edge: 'top' | 'bottom' } | null>(null);
+  function trackEdge(id: string, e: React.PointerEvent<HTMLElement>) {
+    const r = e.currentTarget.getBoundingClientRect();
+    const edge = e.clientY < r.top + r.height / 2 ? 'top' : 'bottom';
+    if (hoveredEdge?.id !== id || hoveredEdge.edge !== edge) setHoveredEdge({ id, edge });
+  }
 
   const dragActive = useCalendarDragStore((s) => s.active);
   const dragKind = useCalendarDragStore((s) => s.kind);
   const dragFicheId = useCalendarDragStore((s) => s.ficheId);
   const dragServiceIds = useCalendarDragStore((s) => s.ficheServiceIds);
-  const dragValid = useCalendarDragStore((s) => s.conflict.valid);
+
+  /** This block is itself the source of an active drag. */
+  const isThisFicheDragging = !preview && dragActive && dragFicheId === fiche.id;
+  const isMoving = isThisFicheDragging && (dragKind === 'move-block' || dragKind === 'move-service');
+  const isResizing = isThisFicheDragging && !isMoving;
+
+  // While one of its services is being resized, the block draws itself with
+  // the previewed times: the drag shows the block exactly as it will be.
+  // (Moves are drawn by the drag ghost at the target instead.)
+  const dragPreview = useCalendarDragStore((s) =>
+    !preview && s.active && s.ficheId === fiche.id ? s.preview : null,
+  );
+  const overrides =
+    isResizing && dragPreview ? new Map(dragPreview.map((p) => [p.ficheServiceId, p])) : null;
+  const operatorServices = overrides
+    ? baseServices.map((fs) => {
+        const p = overrides.get(fs.id);
+        if (!p) return fs;
+        return withPatch(fs, {
+          start_time: p.start.toISOString(),
+          end_time: p.end.toISOString(),
+          duration: Math.round((p.end.getTime() - p.start.getTime()) / 60_000),
+        });
+      })
+    : baseServices;
+  const firstStartMs = (list: FicheService[]) => new Date(list[0]?.start_time ?? 0).getTime();
+  const lastEndMs = (list: FicheService[]) => new Date(list[list.length - 1]?.end_time ?? 0).getTime();
+  const totalMinutes = overrides
+    ? (lastEndMs(operatorServices) - firstStartMs(operatorServices)) / 60_000
+    : baseTotalMinutes;
+  const topOffsetRem = overrides
+    ? baseTopOffsetRem + ((firstStartMs(operatorServices) - firstStartMs(baseServices)) / 60_000 / timeStep) * 2
+    : baseTopOffsetRem;
 
   const client = clients.find((c) => c.id === fiche.client_id) ?? null;
 
@@ -88,15 +133,9 @@ export function FicheBlock({
     return cat?.color ?? DEFAULT_CATEGORY_COLOR;
   }, [colorByClient, client, firstService, services, categories]);
 
-  /** This block is itself the source of an active drag. */
-  const isThisFicheDragging = dragActive && dragFicheId === fiche.id;
-
-  function fadeForOtherSegments(serviceId: string): string {
-    if (!isThisFicheDragging) return '';
-    if (dragKind === 'move-block') return '';
-    // Single-service or resize: dim siblings that aren't directly affected
-    if (!dragServiceIds.includes(serviceId)) return 'opacity-40';
-    return '';
+  /** A service being moved elsewhere leaves its place empty (the ghost draws it at the target). */
+  function hiddenWhileMoved(serviceId: string): string {
+    return isMoving && dragKind === 'move-service' && dragServiceIds.includes(serviceId) ? 'opacity-0' : '';
   }
 
   /** Threshold-gated drag activator. Falls back to onSelectFiche on plain click. */
@@ -154,45 +193,49 @@ export function FicheBlock({
     };
   }
 
+  /** A segment's colour: the client's, or its service category's. */
+  function segmentColor(fs: FicheService): string {
+    if (colorByClient) return accentColor;
+    const service = services.find((s) => s.id === fs.service_id);
+    const category = service ? categories.find((c) => c.id === service.category_id) : null;
+    return category?.color ?? DEFAULT_CATEGORY_COLOR;
+  }
+
   if (!firstService || !lastService) return null;
 
   const headerLabel = client?.getFullName() ?? 'Cliente';
-  // Edge: a 1px inset ring in the block's own colour. While this fiche is being
-  // dragged it becomes a 2px ring: indigo when the drop is valid, danger when not.
-  const blockEdge = isThisFicheDragging
-    ? dragValid
-      ? '0 0 0 2px var(--lume-accent)'
-      : '0 0 0 2px var(--lume-danger-fg)'
+  // Edge: a 1px inset ring in the block's own colour, dragging or not. A block
+  // stacked over an earlier one also gets a 2px gap in the panel colour around
+  // it, so the two read as separate cards where they overlap.
+  const blockEdge = placement.stacked
+    ? `inset 0 0 0 1px ${tint(accentColor, 28)}, 0 0 0 2px var(--lume-panel)`
     : `inset 0 0 0 1px ${tint(accentColor, 28)}`;
   const isCompleted = fiche.status === FicheStatus.COMPLETED;
   const awaitsApproval = fiche.status === FicheStatus.PENDING_APPROVAL;
 
   return (
+    // Outer box: placement, hover group and the resize tabs, which sit half
+    // outside the block. The inner box clips the segments to the rounded corners.
+    // The hovered block rises above its neighbours so its tabs are not covered
+    // by a block that starts where it ends.
     <div
-      className={`group/block absolute flex flex-col rounded-md z-raised overflow-hidden bg-[var(--lume-panel)] ${
+      data-cal-block
+      onPointerLeave={() => setHoveredEdge(null)}
+      className={`group/block absolute z-raised ${preview ? 'pointer-events-none' : 'hover:z-content-floating'} ${
         isPast ? 'opacity-70' : ''
-      } ${
-        isThisFicheDragging && (dragKind === 'move-block' || dragKind === 'move-service')
-          ? 'pointer-events-none opacity-50'
-          : ''
-      }`}
+      } ${isMoving ? 'pointer-events-none' : ''} ${isMoving && dragKind === 'move-block' ? 'opacity-0' : ''}`}
       style={{
-        top: `${topOffsetRem}rem`,
-        ...laneStyle({ lane, laneCount }),
-        height: `${(totalMinutes / timeStep) * 2}rem`,
-        boxShadow: blockEdge,
+        // The block sits inside a slot, below the slot's 1px top line: lift it 1px
+        // so its top edge and segment seams land on the row lines.
+        top: `calc(${topOffsetRem}rem - 1px)`,
+        ...laneStyle(placement),
+        height: `calc(${(totalMinutes / timeStep) * 2}rem + 1px)`,
       }}
     >
-      {/* Top resize handle (first service start time) */}
-      <Tooltip label="Sposta inizio">
-        <button
-          type="button"
-          aria-label="Sposta inizio"
-          onPointerDown={startResize('resize-top', firstService)}
-          // ds-ignore: calendar resize handle, a 6px pointer-drag strip along the block edge, not a control-sized button
-          className="absolute top-0 left-0 right-0 h-1.5 z-content-floating cursor-ns-resize hover:bg-strong"
-        />
-      </Tooltip>
+      <div
+        className="h-full flex flex-col rounded-md overflow-hidden bg-[var(--lume-panel)]"
+        style={{ boxShadow: blockEdge }}
+      >
 
       {/* Service segments — segment heights sum to totalMinutes, so the block
           aligns precisely with the time grid. The first segment hosts a small
@@ -204,9 +247,7 @@ export function FicheBlock({
         const blockHeightRem = (fs.duration / timeStep) * 2;
         const startTime = format(new Date(fs.start_time), 'HH:mm');
         const endTime = format(new Date(fs.end_time), 'HH:mm');
-        const isSegmentDragging = isThisFicheDragging && dragServiceIds.includes(fs.id);
         const isSeam = index < operatorServices.length - 1;
-        const lower = isSeam ? operatorServices[index + 1] : null;
         const isFirst = index === 0;
 
         const headerStarter = isBlockDragEligible
@@ -214,18 +255,14 @@ export function FicheBlock({
           : makeMoveStarter('move-service', () => [fs]);
         const bodyStarter = makeMoveStarter('move-service', () => [fs]);
 
-        const headerTitle = isBlockDragEligible
-          ? 'Trascina per spostare l’intera fiche'
-          : 'I servizi di questa fiche sono su operatori diversi: trascina ciascuno singolarmente';
-        const bodyTitle = 'Trascina per spostare il servizio';
-
         return (
           <div
             key={fs.id}
             data-segment-root
-            className={`relative shrink-0 select-none flex flex-col ${fadeForOtherSegments(fs.id)} ${
-              isSegmentDragging ? 'shadow-[inset_0_0_0_1px_var(--lume-accent)]' : ''
-            }`}
+            onPointerEnter={(e) => trackEdge(fs.id, e)}
+            onPointerMove={(e) => trackEdge(fs.id, e)}
+            // The last segment grows to take the block's extra 1px (see the block's top).
+            className={`relative shrink-0 select-none flex flex-col ${isSeam ? '' : 'grow'} ${hiddenWhileMoved(fs.id)}`}
             style={{
               height: `${blockHeightRem}rem`,
               backgroundColor: tint(color, 16),
@@ -233,7 +270,6 @@ export function FicheBlock({
             }}
           >
             {isFirst && (
-              <Tooltip label={headerTitle} side="top">
                 <div
                   role="button"
                   tabIndex={0}
@@ -244,13 +280,8 @@ export function FicheBlock({
                       onSelectFiche();
                     }
                   }}
-                  className="group/seg shrink-0 flex items-center gap-1.5 pl-2 pr-1.5 pt-1 min-w-0 cursor-grab active:cursor-grabbing rounded-t-md focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--lume-ring-focus)]"
+                  className="group/seg shrink-0 flex items-center gap-1.5 px-2 pt-1 min-w-0 cursor-grab active:cursor-grabbing rounded-t-md focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--lume-ring-focus)]"
                 >
-                  {isBlockDragEligible && (
-                    <div className="overflow-hidden flex shrink-0 w-0 -mr-1.5 group-hover/seg:w-3 group-hover/seg:mr-0 transition-[width,margin] duration-[var(--duration-base)] ease-[var(--ease-out)] motion-reduce:transition-none">
-                      <GripVertical className="size-3 text-[var(--lume-text-muted)] shrink-0 -translate-x-3 group-hover/seg:translate-x-0 transition-transform duration-[var(--duration-base)] ease-[var(--ease-out)] motion-reduce:transition-none" />
-                    </div>
-                  )}
                   {client && (
                     <ClientColorDot
                       clientId={client.id}
@@ -264,7 +295,9 @@ export function FicheBlock({
                       }}
                     />
                   )}
-                  <p className="text-compact font-medium tracking-tight text-[var(--lume-text)] truncate leading-tight min-w-0">
+                  {/* Client name: the strongest line of the block. It takes the free
+                      width, so the status icons and the grip sit on the right. */}
+                  <p className="flex-1 text-sm font-semibold tracking-tight text-[var(--lume-text)] truncate leading-tight min-w-0">
                     {headerLabel}
                   </p>
                   {isCompleted && (
@@ -295,10 +328,12 @@ export function FicheBlock({
                       onOpen={() => router.push(`/admin/clienti/${client.id}#scheda`)}
                     />
                   )}
+                  {/* Drag handle on the right, kept in place (faded) so nothing shifts on hover. */}
+                  {isBlockDragEligible && (
+                    <GripVertical className="size-3.5 text-[var(--lume-text-muted)] shrink-0 opacity-0 group-hover/seg:opacity-100 transition-opacity duration-[var(--duration-base)] ease-[var(--ease-out)] motion-reduce:transition-none" />
+                  )}
                 </div>
-              </Tooltip>
             )}
-            <Tooltip label={bodyTitle} side="top">
               <div
                 role="button"
                 tabIndex={0}
@@ -311,64 +346,23 @@ export function FicheBlock({
                 }}
                 className="group/body flex-1 min-h-0 overflow-hidden px-2 py-1 flex items-start cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--lume-ring-focus)]"
               >
-                <div className="overflow-hidden flex shrink-0 w-0 mr-0 group-hover/body:w-3 group-hover/body:mr-1 transition-[width,margin] duration-[var(--duration-base)] ease-[var(--ease-out)] motion-reduce:transition-none mt-px">
-                  <GripVertical className="size-3 text-[var(--lume-text-muted)] shrink-0 -translate-x-3 group-hover/body:translate-x-0 transition-transform duration-[var(--duration-base)] ease-[var(--ease-out)] motion-reduce:transition-none" />
-                </div>
-                <div className="min-w-0 flex flex-col gap-0.5">
-                  <p className="text-xs text-[var(--lume-text-secondary)] truncate leading-tight">
+                <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                  <p className="text-compact text-[var(--lume-text)] truncate leading-tight">
                     {service?.name ?? 'Servizio'}
                   </p>
                   {/* Time on its own line when the segment has room for it. */}
-                  {blockHeightRem - (isFirst ? 1.5 : 0) >= 2.5 && (
-                    <p className="tabular-nums text-2xs leading-tight text-[var(--lume-text-muted)] truncate">
+                  {blockHeightRem - (isFirst ? 1.5 : 0) >= 2.75 && (
+                    <p className="tabular-nums text-xs leading-tight text-[var(--lume-text-secondary)] truncate">
                       {startTime}–{endTime}
                     </p>
                   )}
                 </div>
+                <GripVertical className="size-3.5 ml-1.5 text-[var(--lume-text-muted)] shrink-0 opacity-0 group-hover/body:opacity-100 transition-opacity duration-[var(--duration-base)] ease-[var(--ease-out)] motion-reduce:transition-none" />
               </div>
-            </Tooltip>
 
-            {/* Seam chevrons — disambiguate which segment to resize */}
-            {isSeam && lower && (
-              <div className="absolute left-0 right-0 bottom-0 translate-y-1/2 z-content-floating pointer-events-none flex items-center justify-center gap-0.5 opacity-0 group-hover/block:opacity-100">
-                <Tooltip label="Estendi/accorcia il servizio precedente">
-                  <button
-                    type="button"
-                    aria-label="Estendi servizio precedente"
-                    onPointerDown={startResize('resize-seam-up', fs)}
-                    // ds-ignore: seam resize handle, a 16px round chevron dragged with the pointer, not a control-sized button
-                    className="pointer-events-auto rounded-full bg-[var(--lume-surface-raised)] text-[var(--lume-text-secondary)] shadow-[inset_0_0_0_1px_var(--lume-edge)] size-4 flex items-center justify-center cursor-row-resize hover:bg-[var(--lume-text)] hover:text-[var(--lume-surface-raised)]"
-                  >
-                    <ChevronUp className="size-3" />
-                  </button>
-                </Tooltip>
-                <Tooltip label="Estendi/accorcia il servizio successivo">
-                  <button
-                    type="button"
-                    aria-label="Estendi servizio successivo"
-                    onPointerDown={startResize('resize-seam-down', lower)}
-                    // ds-ignore: seam resize handle, a 16px round chevron dragged with the pointer, not a control-sized button
-                    className="pointer-events-auto rounded-full bg-[var(--lume-surface-raised)] text-[var(--lume-text-secondary)] shadow-[inset_0_0_0_1px_var(--lume-edge)] size-4 flex items-center justify-center cursor-row-resize hover:bg-[var(--lume-text)] hover:text-[var(--lume-surface-raised)]"
-                  >
-                    <ChevronDown className="size-3" />
-                  </button>
-                </Tooltip>
-              </div>
-            )}
           </div>
         );
       })}
-
-      {/* Bottom resize handle (last service end time) */}
-      <Tooltip label="Sposta fine">
-        <button
-          type="button"
-          aria-label="Sposta fine"
-          onPointerDown={startResize('resize-bottom', lastService)}
-          // ds-ignore: calendar resize handle, a 6px pointer-drag strip along the block edge, not a control-sized button
-          className="absolute bottom-0 left-0 right-0 h-1.5 z-content-floating cursor-ns-resize hover:bg-strong"
-        />
-      </Tooltip>
 
       {/* Cascade-mode badge */}
       {isThisFicheDragging && useCalendarDragStore.getState().cascade && (
@@ -376,7 +370,143 @@ export function FicheBlock({
           Sposta successivi
         </div>
       )}
+      </div>
+
+      {/* Resize tabs: the hovered service's start (top edge) or end (bottom
+          edge), whichever the pointer is nearer. They live here, outside the clipping box, placed on the
+          service's edges. On a seam the bottom tab sits 1px lower so its base
+          covers the divider line, which is the top line of the next service. */}
+      {!preview && operatorServices.map((fs, index) => {
+        const isFirst = index === 0;
+        const isLast = index === operatorServices.length - 1;
+        const startRem = operatorServices
+          .slice(0, index)
+          .reduce((sum, prev) => sum + (prev.duration / timeStep) * 2, 0);
+        const endRem = startRem + (fs.duration / timeStep) * 2;
+        const color = segmentColor(fs);
+        const next = isLast ? null : operatorServices[index + 1];
+        const hovered = hoveredEdge?.id === fs.id ? hoveredEdge.edge : null;
+        return (
+          <Fragment key={fs.id}>
+            <ResizeTab
+              edge="top"
+              label={isFirst ? 'Sposta inizio' : 'Sposta inizio del servizio'}
+              open={hovered === 'top'}
+              fill={tint(color, 16)}
+              // The block outline, or the divider line this service draws on its top.
+              stroke={isFirst ? tint(accentColor, 28) : tint(color, 30)}
+              position={{ top: `calc(${startRem}rem - 10px)` }}
+              onPointerDown={startResize(isFirst ? 'resize-top' : 'resize-seam-down', fs)}
+            />
+            <ResizeTab
+              edge="bottom"
+              label={isLast ? 'Sposta fine' : 'Sposta fine del servizio'}
+              open={hovered === 'bottom'}
+              fill={tint(color, 16)}
+              stroke={next ? tint(segmentColor(next), 30) : tint(accentColor, 28)}
+              position={isLast ? { bottom: '-10px' } : { top: `${endRem}rem` }}
+              onPointerDown={startResize(isLast ? 'resize-bottom' : 'resize-seam-up', fs)}
+            />
+          </Fragment>
+        );
+      })}
     </div>
+  );
+}
+
+// Tab outline in a 36x14 box: a trapezoid 10px tall above the edge (y = 10),
+// wide at the base and narrow on top, with rounded top corners and a base that
+// curves into the edge. The fill runs 4px past the edge, covering the outline or
+// divider line there so tab and block read as one shape, with room to spare
+// when the spring overshoots. Closed, every point sits at the middle of the
+// edge; both versions use the same commands so the shape can morph between them.
+const TAB_FILL_OPEN = 'M0 10Q3 10 4 8.5L8.5 1.5Q9.5 0 11.5 0H24.5Q26.5 0 27.5 1.5L32 8.5Q33 10 36 10V14H0Z';
+const TAB_FILL_CLOSED = 'M18 10Q18 10 18 10L18 10Q18 10 18 10H18Q18 10 18 10L18 10Q18 10 18 10V10H18Z';
+const TAB_STROKE_OPEN = 'M0 10.5Q3.3 10.5 4.4 8.8L8.9 1.8Q9.8 0.5 11.5 0.5H24.5Q26.2 0.5 27.1 1.8L31.6 8.8Q32.7 10.5 36 10.5';
+const TAB_STROKE_CLOSED = 'M18 10.5Q18 10.5 18 10.5L18 10.5Q18 10.5 18 10.5H18Q18 10.5 18 10.5L18 10.5Q18 10.5 18 10.5';
+/** The grip's six dots, centred in the 10px bump. */
+const TAB_DOTS = [14.5, 18, 21.5].flatMap((cx) => [3.5, 6.5].map((cy) => ({ cx, cy })));
+
+/**
+ * A grip tab that inflates out of a service's edge while that edge is the
+ * nearest to the pointer. Drawn in the service's own fill and the line it sits
+ * on, its outline morphs from a point on the edge to the full tab on a lively
+ * spring, and the grip dots grow in with it. It folds back without overshoot.
+ * The button is the 36x11 bump plus 1px of edge; `position` places its top
+ * 10px above a top edge, or 1px above a bottom edge.
+ */
+function ResizeTab({
+  edge,
+  label,
+  open,
+  fill,
+  stroke,
+  position,
+  onPointerDown,
+}: {
+  edge: 'top' | 'bottom';
+  label: string;
+  open: boolean;
+  /** The tint of the service the tab grows from (laid over the panel colour). */
+  fill: string;
+  /** The colour of the line the tab sits on. */
+  stroke: string;
+  position: { top: string } | { bottom: string };
+  onPointerDown: (e: React.PointerEvent) => void;
+}) {
+  const isTop = edge === 'top';
+  const reduceMotion = useReducedMotion();
+  // Out on the spring; back in on a plain ease-out. A spring closing would
+  // overshoot past flat and turn the tab into a notch cut into the block.
+  const transition = reduceMotion
+    ? { duration: 0 }
+    : open
+      ? SPRING_POP
+      : { duration: DURATION.base, ease: EASE_OUT };
+  const fillD = open ? TAB_FILL_OPEN : TAB_FILL_CLOSED;
+  const strokeD = open ? TAB_STROKE_OPEN : TAB_STROKE_CLOSED;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onPointerDown={onPointerDown}
+      // ds-ignore: calendar resize tab, a 36x11 grip grown from a service edge and dragged with the pointer, not a control-sized button
+      className="group/tab absolute left-1/2 -translate-x-1/2 z-content-floating w-9 h-[11px] focus-visible:outline-none"
+      // Inline: the global `button { cursor: pointer }` must never win here.
+      style={{ ...position, cursor: 'grabbing' }}
+    >
+      {/* 14px tall: the 10px bump plus 4px past the edge (below a top edge,
+          above a bottom one, where the drawing is flipped). */}
+      <svg
+        viewBox="0 0 36 14"
+        aria-hidden
+        className={`absolute inset-x-0 h-[14px] w-full overflow-visible pointer-events-none text-[var(--lume-text-muted)] group-hover/tab:text-[var(--lume-text)] transition-colors duration-[var(--duration-fast)] ${
+          isTop ? 'top-0' : '-top-[3px] -scale-y-100'
+        }`}
+      >
+        <motion.path initial={false} animate={{ d: fillD }} transition={transition} fill="var(--lume-panel)" />
+        <motion.path initial={false} animate={{ d: fillD }} transition={transition} fill={fill} />
+        <motion.path
+          initial={false}
+          animate={{ d: strokeD }}
+          transition={transition}
+          fill="none"
+          stroke={stroke}
+          strokeWidth={1}
+        />
+        <motion.g
+          initial={false}
+          animate={{ opacity: open ? 1 : 0, scale: open ? 1 : 0.3 }}
+          transition={transition}
+          style={{ transformBox: 'view-box', transformOrigin: '18px 10px' }}
+          fill="currentColor"
+        >
+          {TAB_DOTS.map(({ cx, cy }) => (
+            <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={1} />
+          ))}
+        </motion.g>
+      </svg>
+    </button>
   );
 }
 
@@ -386,25 +516,29 @@ function ClientSchedaIcon({ client, onOpen }: { client: NonNullable<ReturnType<F
     ? format(new Date(last.datetime), 'd MMM yyyy', { locale: itLocale })
     : null;
 
-  const popoverContent = last ? (
+  const popoverContent = (
     <div className="text-xs space-y-1.5">
-      <p className="font-medium text-[var(--lume-text)]">{lastLabel}</p>
-      <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
-        <span className="text-[var(--lume-text-secondary)]">Miscela</span>
-        <span className="text-[var(--lume-text)]">{last.miscela?.trim() || '—'}</span>
-        <span className="text-[var(--lume-text-secondary)]">Tecnica</span>
-        <span className="text-[var(--lume-text)]">{last.tecnica?.trim() || '—'}</span>
-      </div>
-      {last.note?.trim() && (
-        <p className="text-[var(--lume-text-secondary)] pt-1 border-t border-line whitespace-pre-wrap">
-          {last.note}
-        </p>
+      {last ? (
+        <>
+          <p className="font-medium text-[var(--lume-text)]">Ultimo trattamento · {lastLabel}</p>
+          <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
+            <span className="text-[var(--lume-text-secondary)]">Miscela</span>
+            <span className="text-[var(--lume-text)]">{last.miscela?.trim() || '—'}</span>
+            <span className="text-[var(--lume-text-secondary)]">Tecnica</span>
+            <span className="text-[var(--lume-text)]">{last.tecnica?.trim() || '—'}</span>
+          </div>
+          {last.note?.trim() && (
+            <p className="text-[var(--lume-text-secondary)] pt-1 border-t border-line whitespace-pre-wrap">
+              {last.note}
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="text-[var(--lume-text-secondary)]">Nessun trattamento registrato</p>
       )}
-      <p className="text-2xs text-[var(--lume-text-muted)] pt-1">Clicca per la scheda completa</p>
-    </div>
-  ) : (
-    <div className="text-xs text-[var(--lume-text-secondary)]">
-      Nessuno storico trattamenti
+      <p className="text-2xs text-[var(--lume-text-muted)] pt-1 border-t border-line">
+        Clicca sull’icona per aprire la scheda di {client.getFullName()}
+      </p>
     </div>
   );
 
@@ -412,7 +546,12 @@ function ClientSchedaIcon({ client, onOpen }: { client: NonNullable<ReturnType<F
     <HoverPopover
       onTriggerClick={onOpen}
       triggerClassName="shrink-0 inline-flex items-center cursor-pointer text-[var(--lume-text-muted)] hover:text-[var(--lume-text)] transition-colors"
-      trigger={<Info className="size-3.5" />}
+      trigger={
+        <>
+          <Info className="size-3.5" aria-hidden />
+          <span className="sr-only">Apri la scheda cliente</span>
+        </>
+      }
       content={popoverContent}
     />
   );

@@ -22,6 +22,7 @@ const FICHE_EDITABLE_FIELDS = [
   'miscela',
   'tecnica',
   'paid',
+  'revenue_date',
 ] as const;
 type FicheEditableField = (typeof FICHE_EDITABLE_FIELDS)[number];
 
@@ -54,7 +55,9 @@ interface FichesState {
   deleteFiche: (ficheId: string) => Promise<void>;
   deleteAllFiches: () => Promise<void>;
   setSelectedFiche: (fiche: Fiche | null) => void;
-  closeFiche: (ficheId: string, salonId: string, payments: PaymentSplit[]) => Promise<void>;
+  /** `revenueDate` (yyyy-mm-dd) books the revenue on that day instead of the
+   *  appointment day; omit it to keep the appointment day. */
+  closeFiche: (ficheId: string, salonId: string, payments: PaymentSplit[], revenueDate?: string | null) => Promise<void>;
 }
 
 let olderInFlight = 0;
@@ -200,14 +203,14 @@ export const useFichesStore = create<FichesState>((set, get) => ({
 
   setSelectedFiche: (fiche) => set({ selectedFiche: fiche }),
 
-  closeFiche: async (ficheId, salonId, payments) => {
+  closeFiche: async (ficheId, salonId, payments, revenueDate = null) => {
     const previousStatus = useFichesStore.getState().fiches.find((f) => f.id === ficheId)?.status;
 
     // Step 1: mark fiche as completed via the audit-aware RPC so the
     // created → completed transition lands in fiche_edits. updateFiche
     // also handles the optimistic local-state update and pendingMutationIds.
     try {
-      await useFichesStore.getState().updateFiche(ficheId, { status: FicheStatus.COMPLETED });
+      await useFichesStore.getState().updateFiche(ficheId, { status: FicheStatus.COMPLETED, revenue_date: revenueDate });
     } catch {
       throw new Error('Impossibile aggiornare lo stato della fiche.');
     }
@@ -226,7 +229,7 @@ export const useFichesStore = create<FichesState>((set, get) => ({
       // completed → previousStatus). Best-effort: ignore failure here.
       if (previousStatus) {
         try {
-          await useFichesStore.getState().updateFiche(ficheId, { status: previousStatus });
+          await useFichesStore.getState().updateFiche(ficheId, { status: previousStatus, revenue_date: null });
         } catch {
           // Surface to the original throw below; nothing else to do.
         }
