@@ -4,6 +4,9 @@ import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
 import { getStripe } from '@/lib/stripe/client';
 import type Stripe from 'stripe';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { countActiveOperators } from '@/lib/stripe/prices';
+import { isPlanTier, tierForOperatorCount, tierRank } from '@/lib/stripe/tiers';
+import { WHATSAPP_MONTHLY_ALLOWANCE } from '@/lib/stripe/whatsappPacks';
 
 export async function GET() {
   try {
@@ -34,7 +37,7 @@ export async function GET() {
 
     const { data: salon } = await supabaseAdmin
       .from('salons')
-      .select('name, trial_ends_at, subscription_status, subscription_plan, subscription_ends_at, referral_code, referral_extension_until, logo_url, stripe_customer_id, stripe_subscription_id')
+      .select('name, trial_ends_at, subscription_status, subscription_plan, subscription_tier, subscription_ends_at, whatsapp_credits, whatsapp_included_credits, whatsapp_included_month, referral_code, referral_extension_until, logo_url, stripe_customer_id, stripe_subscription_id')
       .eq('id', salonId)
       .single();
 
@@ -139,13 +142,22 @@ export async function GET() {
     const isExpired = !isActive && !isTrialing;
     const showTrialWarning = isTrialing && trialDaysLeft <= 7;
 
-    // Plan switching is currently one-way: monthly → yearly.
-    // Only offered for actively-paying subs (not past_due / canceled).
-    const availablePlanChange: 'upgrade-yearly' | null =
-      (salon.subscription_status === 'active' || isOnReferralCredit) &&
-      salon.subscription_plan === 'monthly'
-        ? 'upgrade-yearly'
-        : null;
+    // Operator tiers: what the salon pays for, what its active operators
+    // need, and the tier the next renewal drops to when it now has fewer
+    // operators (the daily sync-plan-tiers job applies it before renewal).
+    // WhatsApp: the month's allowance renews on the first message of a new
+    // month, so a stale month reads as a full allowance.
+    const currentMonth = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }).slice(0, 7);
+    const whatsappIncluded = salon.whatsapp_included_month.slice(0, 7) < currentMonth
+      ? WHATSAPP_MONTHLY_ALLOWANCE
+      : salon.whatsapp_included_credits;
+
+    const activeOperators = await countActiveOperators(supabaseAdmin, salonId);
+    const requiredTier = tierForOperatorCount(activeOperators);
+    const subscriptionTier = isPlanTier(salon.subscription_tier) ? salon.subscription_tier : null;
+    const renewalTier = subscriptionTier && tierRank(requiredTier) < tierRank(subscriptionTier)
+      ? requiredTier
+      : null;
 
     return NextResponse.json({
       isTrialing,
@@ -165,7 +177,12 @@ export async function GET() {
       earnedCredits,
       referralExtensionUntil,
       isOnReferralCredit,
-      availablePlanChange,
+      subscriptionTier,
+      whatsappIncluded,
+      whatsappPurchased: salon.whatsapp_credits,
+      activeOperators,
+      requiredTier,
+      renewalTier,
       referrals,
       salonName: salon.name,
       logoUrl: salon.logo_url ?? null,

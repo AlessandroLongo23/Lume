@@ -6,6 +6,7 @@ import { logActivity } from '@/lib/gateway/logActivity';
 import { canManageSalon, isSalonStaff } from '@/lib/auth/roles';
 import { pickAllowed } from '@/lib/utils/pickAllowed';
 import { createAdminClient, type AdminClient } from '@/lib/supabase/admin';
+import { isAuthUserOrphaned } from '@/lib/server/deleteSalonCascade';
 
 const CLIENT_BULK_WRITE_FIELDS = ['gender', 'isTourist', 'can_book_online'] as const;
 
@@ -52,6 +53,27 @@ async function findExistingUserId(
   }
 
   return null;
+}
+
+/**
+ * True when the login behind a client card belongs to that card alone: no other
+ * card, no operator, no salon owner, no staff or platform-admin profile. Cards
+ * are linked to existing logins by email, so without this check a salon could
+ * change the login of someone else's owner. Failed lookups count as shared.
+ */
+async function isLoginOnlyForClient(
+  supabaseAdmin: AdminClient,
+  userId: string,
+  clientId: string,
+): Promise<boolean> {
+  const results = await Promise.all([
+    supabaseAdmin.from('clients').select('id', { count: 'exact', head: true }).eq('user_id', userId).neq('id', clientId),
+    supabaseAdmin.from('operators').select('id', { count: 'exact', head: true }).eq('user_id', userId),
+    supabaseAdmin.from('salons').select('id', { count: 'exact', head: true }).eq('owner_id', userId),
+    supabaseAdmin.from('profiles').select('id', { count: 'exact', head: true }).eq('id', userId),
+    supabaseAdmin.from('user_salon_memberships').select('id', { count: 'exact', head: true }).eq('user_id', userId),
+  ]);
+  return results.every(({ count, error }) => !error && count === 0);
 }
 
 export async function POST(request: NextRequest) {
@@ -336,18 +358,27 @@ export async function PATCH(request: NextRequest) {
       let createdUserId: string | null = null;
 
       if (existing.user_id) {
-        // Existing auth identity — append the new identifier to it.
-        const authUpdate: { email?: string; phone?: string } = {};
-        if (addingEmail) authUpdate.email = newEmail!;
-        if (addingPhone) {
-          const phoneE164 = toE164(newPrefix, newNumber);
-          if (phoneE164) authUpdate.phone = phoneE164;
+        // Existing auth identity: append the new identifier, but only to a login
+        // that belongs to this card alone, and never over one it already has.
+        // Otherwise the contact is saved on the card and the login stays as is.
+        if (await isLoginOnlyForClient(supabaseAdmin, existing.user_id, existing.id)) {
+          const { data: login, error: loginError } = await supabaseAdmin.auth.admin.getUserById(existing.user_id);
+          if (loginError) throw loginError;
+
+          const authUpdate: { email?: string; phone?: string } = {};
+          if (addingEmail && !login.user.email) authUpdate.email = newEmail!;
+          if (addingPhone && !login.user.phone) {
+            const phoneE164 = toE164(newPrefix, newNumber);
+            if (phoneE164) authUpdate.phone = phoneE164;
+          }
+          if (Object.keys(authUpdate).length > 0) {
+            const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(
+              existing.user_id,
+              authUpdate,
+            );
+            if (authError) throw authError;
+          }
         }
-        const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(
-          existing.user_id,
-          authUpdate,
-        );
-        if (authError) throw authError;
       } else {
         // No-auth client being promoted to a logged-in client. Reuse a
         // cross-salon identity if one matches, otherwise create one.
@@ -493,37 +524,10 @@ export async function DELETE(request: NextRequest) {
       .eq('salon_id', profile.salon_id);
     if (dbError) throw dbError;
 
-    // Smart Garbage Collection: only delete the auth.users identity if it is
-    // completely orphaned — i.e. no longer referenced anywhere in the system.
-    // The same person could be:
-    //   • an owner of a salon (salons.owner_id)
-    //   • an operator at a salon (operators.user_id)
-    //   • a client of a different salon (clients.user_id)
-    // Any of these still being present means the identity must be preserved.
-    for (const userId of userIdsToCheck) {
-      const [
-        { count: salonOwnerCount },
-        { count: operatorCount },
-        { count: otherClientCount },
-      ] = await Promise.all([
-        supabaseAdmin
-          .from('salons')
-          .select('*', { count: 'exact', head: true })
-          .eq('owner_id', userId),
-        supabaseAdmin
-          .from('operators')
-          .select('*', { count: 'exact', head: true })
-          .eq('user_id', userId),
-        supabaseAdmin
-          .from('clients')
-          .select('*', { count: 'exact', head: true })
-          .eq('user_id', userId),
-      ]);
-
-      const totalAssociations =
-        (salonOwnerCount ?? 0) + (operatorCount ?? 0) + (otherClientCount ?? 0);
-
-      if (totalAssociations === 0) {
+    // Delete a login only when nothing else uses it: the same person may own or
+    // work in a salon, be a platform admin, or be a client of another salon.
+    for (const userId of new Set(userIdsToCheck)) {
+      if (await isAuthUserOrphaned(supabaseAdmin, userId)) {
         await supabaseAdmin.auth.admin.deleteUser(userId);
       }
     }

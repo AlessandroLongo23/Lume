@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { format } from 'date-fns';
-import { it } from 'date-fns/locale';
+import { romeDateTime } from '@/lib/utils/rome-time';
 import { createClient } from '@/lib/supabase/server';
 import { sendBookingEmail } from '@/lib/email/bookingConfirmation';
 import { emitBookingCreated, emitBookingRequested } from '@/lib/notifications/emit';
@@ -200,7 +199,7 @@ export async function POST(request: NextRequest) {
   // shouldn't bubble up as a booking failure either.
   try {
     const start = new Date(startAt);
-    const whenLabel = `${format(start, "EEEE d MMMM", { locale: it })} · ${format(start, 'HH:mm')}`;
+    const whenLabel = romeDateTime(start);
     const body = `${firstName} ${lastName} · ${whenLabel}`;
     const operatorUserId = await loadOperatorUserId(operatorId);
     const ctx = {

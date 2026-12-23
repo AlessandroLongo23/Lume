@@ -107,7 +107,9 @@ export function BookingManagePage({ booking }: { booking: PublicBookingByToken }
       {showCancellable && canCancel && state === 'idle' && (
         <div className="mt-6">
           <p className="text-xs text-[var(--lume-text-muted)] mb-3">
-            Puoi annullare online fino a {booking.cancel_window_hours} ore prima dell&apos;orario.
+            {booking.cancel_window_hours > 0
+              ? <>Puoi annullare online fino a {booking.cancel_window_hours} ore prima dell&apos;orario.</>
+              : <>Puoi annullare fino all&apos;orario dell&apos;appuntamento.</>}
           </p>
           <Button variant="secondary" size="lg" className="w-full" onClick={() => setState('confirming')}>
             Annulla la prenotazione

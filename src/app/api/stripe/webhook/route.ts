@@ -4,6 +4,8 @@ import { addMonths } from 'date-fns';
 import { getStripe } from '@/lib/stripe/client';
 import Stripe from 'stripe';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { tierFromSubscription } from '@/lib/stripe/prices';
+import { WHATSAPP_PACKS, isWhatsAppPackId } from '@/lib/stripe/whatsappPacks';
 
 const REFERRAL_CAP = 6;
 
@@ -16,7 +18,26 @@ function derivePlan(subscription: Stripe.Subscription): 'monthly' | 'yearly' | n
   return null;
 }
 
+// A paid WhatsApp pack: add its credits. grant_whatsapp_topup is idempotent on
+// the session id, so a redelivered event grants once. The credit count comes
+// from WHATSAPP_PACKS, never from the client.
+async function handleWhatsAppPackPaid(session: Stripe.Checkout.Session) {
+  const salonId = session.metadata?.salon_id;
+  const pack = session.metadata?.whatsapp_pack;
+  if (!salonId || !isWhatsAppPackId(pack) || session.payment_status !== 'paid') return;
+  const { error } = await createAdminClient().rpc('grant_whatsapp_topup', {
+    p_salon_id: salonId,
+    p_credits: WHATSAPP_PACKS[pack].credits,
+    p_session_id: session.id,
+  });
+  if (error) throw error;
+}
+
 async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
+  if (session.mode === 'payment' && session.metadata?.kind === 'whatsapp_pack') {
+    await handleWhatsAppPackPaid(session);
+    return;
+  }
   const salonId = session.metadata?.salon_id;
   if (!salonId || !session.subscription || !session.customer) return;
 
@@ -40,6 +61,7 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
       stripe_subscription_id: subscriptionId,
       subscription_status: 'active',
       subscription_plan: plan,
+      subscription_tier: tierFromSubscription(subscription),
       subscription_ends_at: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
     })
     .eq('id', salonId);
@@ -69,6 +91,7 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
     .update({
       subscription_status: subscription.status === 'active' ? 'active' : subscription.status,
       subscription_plan: plan,
+      subscription_tier: tierFromSubscription(subscription),
       subscription_ends_at: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
     })
     .eq('id', targetSalonId);
@@ -81,6 +104,7 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
     .from('salons')
     .update({
       subscription_status: 'canceled',
+      subscription_tier: null,
       subscription_ends_at: null,
       stripe_subscription_id: null,
     })

@@ -28,6 +28,9 @@ export class Client {
    *  `booking_config.access_mode = 'selected'`. Default true so existing
    *  clients keep working when an owner switches to selected mode. */
   can_book_online: boolean;
+  /** Consent to the salon's appointment reminders on WhatsApp (sent through Lume). */
+  whatsapp_opt_in: boolean;
+  whatsapp_opt_in_at: string | null;
 
   constructor(row: Tables<'clients'>) {
     this.id = row.id;
@@ -47,6 +50,8 @@ export class Client {
     this.photoUrl = row.photoUrl;
     this.color = row.color;
     this.can_book_online = row.can_book_online;
+    this.whatsapp_opt_in = row.whatsapp_opt_in;
+    this.whatsapp_opt_in_at = row.whatsapp_opt_in_at;
   }
 
   get isArchived(): boolean {

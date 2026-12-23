@@ -1,4 +1,5 @@
 import { Resend } from 'resend';
+import { LUME_SENDER } from './sender';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -65,7 +66,7 @@ export async function sendMembershipInviteEmail(params: MembershipInviteParams):
 </html>`;
 
   const { error } = await resend.emails.send({
-    from: 'Lume <noreply@lumeapp.it>',
+    from: LUME_SENDER,
     to: [toEmail],
     subject: `${esc(ownerName)} ti ha invitato su Lume`,
     html,

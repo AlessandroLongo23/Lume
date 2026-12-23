@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Trash2, Mail, Phone, UserX, Archive, ArchiveRestore, Link2, KeyRound, Clock, Send, XCircle } from 'lucide-react';
+import { useOperatorLimitGate } from '@/lib/hooks/useOperatorLimitGate';
 import { useOperatorsStore } from '@/lib/stores/operators';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
 import { trackRecent } from '@/lib/components/shell/commandMenu/recents';
@@ -30,6 +31,7 @@ export default function OperatorDetailPage() {
   const isLoading = useOperatorsStore((s) => s.isLoading);
   const archiveOperator = useOperatorsStore((s) => s.archiveOperator);
   const restoreOperator = useOperatorsStore((s) => s.restoreOperator);
+  const gateOperatorLimit = useOperatorLimitGate();
   const pendingInvites = useOperatorsStore((s) => s.pendingInvites);
   const fetchPendingInvites = useOperatorsStore((s) => s.fetchPendingInvites);
   const role = useSubscriptionStore((s) => s.role);
@@ -88,6 +90,9 @@ export default function OperatorDetailPage() {
     if (!operator) return;
     try {
       if (operator.isArchived) {
+        let blocked = true;
+        gateOperatorLimit(() => { blocked = false; });
+        if (blocked) return;
         await restoreOperator(operator.id);
         messagePopup.getState().success('Operatore ripristinato.');
       } else {

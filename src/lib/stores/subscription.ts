@@ -6,6 +6,7 @@ import type {
   SubscriptionPlan,
   SubscriptionStatus,
 } from '@/lib/types/Subscription';
+import type { PlanTier } from '@/lib/stripe/tiers';
 
 export type ReferralStatus = 'pending' | 'earned' | 'applied';
 
@@ -43,7 +44,17 @@ interface SubscriptionState {
   earnedCredits:          number;
   referralExtensionUntil: string | null;
   isOnReferralCredit:     boolean;
-  availablePlanChange:    'upgrade-yearly' | null;
+  /** Tier the salon pays for; null in trial or on the legacy single price. */
+  subscriptionTier:       PlanTier | null;
+  activeOperators:        number;
+  /** Smallest tier the active operators need. */
+  requiredTier:           PlanTier;
+  /** Cheaper tier the next renewal moves to, when operators were archived. */
+  renewalTier:            PlanTier | null;
+  /** WhatsApp messages left from this month's included allowance. */
+  whatsappIncluded:       number;
+  /** WhatsApp messages bought in packs (never expire). */
+  whatsappPurchased:      number;
   referrals:              Referral[];
   salonName:          string;
   logoUrl:            string | null;
@@ -83,7 +94,12 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
   earnedCredits:          0,
   referralExtensionUntil: null,
   isOnReferralCredit:     false,
-  availablePlanChange:    null,
+  subscriptionTier:       null,
+  activeOperators:        0,
+  requiredTier:           'small',
+  renewalTier:            null,
+  whatsappIncluded:       0,
+  whatsappPurchased:      0,
   referrals:              [],
   salonName:          '',
   logoUrl:            null,
@@ -129,7 +145,12 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
         earnedCredits:          data.earnedCredits,
         referralExtensionUntil: data.referralExtensionUntil ?? null,
         isOnReferralCredit:     data.isOnReferralCredit ?? false,
-        availablePlanChange:    data.availablePlanChange ?? null,
+        subscriptionTier:       data.subscriptionTier ?? null,
+        activeOperators:        data.activeOperators ?? 0,
+        requiredTier:           data.requiredTier ?? 'small',
+        renewalTier:            data.renewalTier ?? null,
+        whatsappIncluded:       data.whatsappIncluded ?? 0,
+        whatsappPurchased:      data.whatsappPurchased ?? 0,
         referrals:              data.referrals ?? [],
         salonName:          data.salonName ?? '',
         logoUrl:            data.logoUrl ?? null,

@@ -1,12 +1,10 @@
 import 'server-only';
-import { format } from 'date-fns';
-import { it } from 'date-fns/locale';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { romeDateTime } from '@/lib/utils/rome-time';
 
 /** "Giulia Bianchi · martedì 18 maggio · 14:30", the body staff notifications use. */
 export function bookingBody(first: string | null, last: string | null, startIso: string): string {
-  const start = new Date(startIso);
-  const when = `${format(start, 'EEEE d MMMM', { locale: it })} · ${format(start, 'HH:mm')}`;
+  const when = romeDateTime(new Date(startIso));
   return `${[first, last].filter(Boolean).join(' ') || 'Cliente'} · ${when}`;
 }
 

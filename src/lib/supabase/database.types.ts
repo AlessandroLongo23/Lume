@@ -202,6 +202,9 @@ export type Database = {
           referral_source: string | null
           salon_id: string
           user_id: string | null
+          whatsapp_opt_in: boolean
+          whatsapp_opt_in_at: string | null
+          whatsapp_opt_in_source: string | null
         }
         Insert: {
           address?: string | null
@@ -228,6 +231,9 @@ export type Database = {
           referral_source?: string | null
           salon_id: string
           user_id?: string | null
+          whatsapp_opt_in?: boolean
+          whatsapp_opt_in_at?: string | null
+          whatsapp_opt_in_source?: string | null
         }
         Update: {
           address?: string | null
@@ -254,6 +260,9 @@ export type Database = {
           referral_source?: string | null
           salon_id?: string
           user_id?: string | null
+          whatsapp_opt_in?: boolean
+          whatsapp_opt_in_at?: string | null
+          whatsapp_opt_in_source?: string | null
         }
         Relationships: [
           {
@@ -815,6 +824,7 @@ export type Database = {
         Row: {
           booking_source: string
           cancel_token: string | null
+          client_confirmed_at: string | null
           client_id: string | null
           created_at: string
           datetime: string | null
@@ -822,10 +832,17 @@ export type Database = {
           miscela: string | null
           note: string | null
           paid: boolean
+          reminder_channel: string | null
+          reminder_error: string | null
+          reminder_message_id: string | null
+          reminder_sent_at: string | null
+          reminder_status: string | null
+          reminder_token: string | null
           review_request_error: string | null
           review_request_sent_at: string | null
           review_request_sid: string | null
           review_request_status: string | null
+          receipt_issued: boolean | null
           revenue_date: string | null
           salon_id: string
           send_review_request: boolean
@@ -849,6 +866,7 @@ export type Database = {
           review_request_sent_at?: string | null
           review_request_sid?: string | null
           review_request_status?: string | null
+          receipt_issued?: boolean | null
           revenue_date?: string | null
           salon_id: string
           send_review_request?: boolean
@@ -857,6 +875,13 @@ export type Database = {
           total_override?: number | null
           updated_at?: string
           updated_by?: string | null
+          client_confirmed_at?: string | null
+          reminder_channel?: string | null
+          reminder_error?: string | null
+          reminder_message_id?: string | null
+          reminder_sent_at?: string | null
+          reminder_status?: string | null
+          reminder_token?: string | null
         }
         Update: {
           booking_source?: string
@@ -872,6 +897,7 @@ export type Database = {
           review_request_sent_at?: string | null
           review_request_sid?: string | null
           review_request_status?: string | null
+          receipt_issued?: boolean | null
           revenue_date?: string | null
           salon_id?: string
           send_review_request?: boolean
@@ -880,6 +906,13 @@ export type Database = {
           total_override?: number | null
           updated_at?: string
           updated_by?: string | null
+          client_confirmed_at?: string | null
+          reminder_channel?: string | null
+          reminder_error?: string | null
+          reminder_message_id?: string | null
+          reminder_sent_at?: string | null
+          reminder_status?: string | null
+          reminder_token?: string | null
         }
         Relationships: [
           {
@@ -1958,10 +1991,13 @@ export type Database = {
           subscription_ends_at: string | null
           subscription_plan: string | null
           subscription_status: string
+          subscription_tier: string | null
           track_inventory: boolean | null
           trial_ends_at: string
           type: string
           whatsapp_credits: number
+          whatsapp_included_credits: number
+          whatsapp_included_month: string
         }
         Insert: {
           address?: string | null
@@ -2007,10 +2043,13 @@ export type Database = {
           subscription_ends_at?: string | null
           subscription_plan?: string | null
           subscription_status?: string
+          subscription_tier?: string | null
           track_inventory?: boolean | null
           trial_ends_at?: string
           type: string
           whatsapp_credits?: number
+          whatsapp_included_credits?: number
+          whatsapp_included_month?: string
         }
         Update: {
           address?: string | null
@@ -2056,10 +2095,13 @@ export type Database = {
           subscription_ends_at?: string | null
           subscription_plan?: string | null
           subscription_status?: string
+          subscription_tier?: string | null
           track_inventory?: boolean | null
           trial_ends_at?: string
           type?: string
           whatsapp_credits?: number
+          whatsapp_included_credits?: number
+          whatsapp_included_month?: string
         }
         Relationships: [
           {
@@ -2470,6 +2512,7 @@ export type Database = {
       whatsapp_credit_transactions: {
         Row: {
           balance_after: number
+          bucket: string | null
           created_at: string
           delta: number
           fiche_id: string | null
@@ -2480,6 +2523,7 @@ export type Database = {
         }
         Insert: {
           balance_after: number
+          bucket?: string | null
           created_at?: string
           delta: number
           fiche_id?: string | null
@@ -2490,6 +2534,7 @@ export type Database = {
         }
         Update: {
           balance_after?: number
+          bucket?: string | null
           created_at?: string
           delta?: number
           fiche_id?: string | null
@@ -2818,6 +2863,10 @@ export type Database = {
           status: string
         }[]
       }
+      demo_roll_forward: {
+        Args: { p_salon_id: string }
+        Returns: Json
+      }
       due_review_requests: {
         Args: { p_now: string }
         Returns: {
@@ -2998,6 +3047,11 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      whatsapp_included_allowance: { Args: never; Returns: number }
+      whatsapp_included_balance: {
+        Args: { p_included: number; p_month: string }
+        Returns: number
       }
     }
     Enums: {

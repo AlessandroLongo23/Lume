@@ -19,6 +19,7 @@ const FIELD_LABELS: Record<string, string> = {
   tecnica: 'Tecnica',
   paid: 'Pagata',
   revenue_date: 'Incasso registrato il',
+  receipt_issued: 'Scontrino emesso',
   payment_added: 'Pagamento aggiunto',
   payment_method_changed: 'Metodo di pagamento',
 };
@@ -91,7 +92,7 @@ function formatValue(field: string, value: unknown): string {
     return STATUS_LABELS[value] ?? value;
   }
 
-  if (field === 'paid') {
+  if (field === 'paid' || field === 'receipt_issued') {
     return value ? 'Sì' : 'No';
   }
 

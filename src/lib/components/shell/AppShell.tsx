@@ -8,7 +8,7 @@ import { useSidebarCollapse } from './useSidebarCollapse';
 import { SidebarCollapseContext, MobileMenuContext, SidebarForceExpandedContext } from './sidebarContext';
 import { SidebarEdgeToggle } from './SidebarCollapseToggle';
 import { SidebarShortcutHint } from './SidebarShortcutHint';
-import { BugButton } from './BugButton';
+import { FeedbackReporter } from './FeedbackReporter';
 import { Button } from '@/lib/components/shared/ui/Button';
 import { Portal } from '@/lib/components/shared/ui/Portal';
 import { DURATION } from '@/lib/const/motion';
@@ -196,7 +196,7 @@ export function AppShell({ impersonationBanner, sidebar, topBar, children }: App
           </main>
 
           <SidebarShortcutHint />
-          <BugButton />
+          <FeedbackReporter />
         </motion.div>
       </MobileMenuContext.Provider>
     </SidebarCollapseContext.Provider>

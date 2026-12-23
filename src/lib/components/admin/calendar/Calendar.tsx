@@ -21,6 +21,7 @@ import { FicheModal } from '@/lib/components/admin/fiches/FicheModal';
 import { useUnavailabilityCreateStore } from '@/lib/stores/unavailabilityCreate';
 import type { OperatorUnavailability } from '@/lib/types/OperatorUnavailability';
 import { useCalendarDrag, type DropResult } from '@/lib/hooks/useCalendarDrag';
+import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
 import {
   buildAppointmentChangeMessage,
   buildAppointmentWhatsAppLink,
@@ -221,7 +222,11 @@ export function Calendar() {
             newEnd,
             salonName,
             message,
-          }).catch((e) => console.error('Email send failed:', e));
+          }).then((result) => {
+            if (result.success) return;
+            console.error('Email send failed:', result.error);
+            messagePopup.getState().error("Appuntamento spostato, ma l'email al cliente non è partita.");
+          });
         }
 
         if (notify.whatsapp && client.hasPhone()) {

@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
-import { Loader2, CreditCard, LogOut, User, Lightbulb, PanelLeftClose, PanelLeftOpen, Repeat } from 'lucide-react';
+import { Loader2, CreditCard, LogOut, User, Lightbulb, PanelLeftClose, PanelLeftOpen, Repeat, Bug } from 'lucide-react';
 import { NextStep, NextStepProvider } from 'nextstepjs';
 import { adminRoutes, adminSettingsRoute, adminActivityRoute } from '@/lib/const/data';
 import { useSidebarCollapseContext, useSidebarForceExpanded } from '@/lib/components/shell/sidebarContext';
@@ -26,7 +26,8 @@ import { CommandMenu, useCommandMenuController } from '@/lib/components/shell/Co
 import type { CommandAction } from '@/lib/components/shell/commandMenu/types';
 import { CommandMenuTrigger } from '@/lib/components/shell/CommandMenuTrigger';
 import { NotificationBell } from '@/lib/components/shell/NotificationBell';
-import { sidebarToggleLabel } from '@/lib/components/shell/keyboardShortcuts';
+import { bugReportLabel, sidebarToggleLabel } from '@/lib/components/shell/keyboardShortcuts';
+import { requestFeedbackReport } from '@/lib/components/shell/FeedbackReporter';
 import { TourCard } from '@/lib/components/admin/tutorials/TourCard';
 import { TourBridge } from '@/lib/components/admin/tutorials/TourBridge';
 import { lumeTours } from '@/lib/tutorials/tours';
@@ -40,7 +41,6 @@ import { useViewsHydration } from '@/lib/hooks/useViewsHydration';
 import { isOwner, normalizeProfileRole } from '@/lib/auth/roles';
 import { supabase } from '@/lib/supabase/client';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
-import { version as appVersion } from '../../../package.json';
 
 function LumeLogoBlock() {
   const { collapsed } = useSidebarCollapseContext();
@@ -59,14 +59,9 @@ function LumeLogoBlock() {
             animate={{ opacity: 1, width: 'auto', marginLeft: 6 }}
             exit={{ opacity: 0, width: 0, marginLeft: 0 }}
             transition={{ duration: DURATION.base, ease: 'easeOut' }}
-            className="flex items-baseline gap-1.5 whitespace-nowrap"
+            className="whitespace-nowrap text-lg font-semibold tracking-tight text-[var(--lume-text)]"
           >
-            <span className="text-lg font-semibold tracking-tight text-[var(--lume-text)]">
-              Lume<span className="text-[var(--lume-accent)]">.</span>
-            </span>
-            <span className="text-2xs font-medium tabular-nums text-[var(--lume-text-muted)] tracking-tight">
-              v{appVersion}
-            </span>
+            Lume<span className="text-[var(--lume-accent)]">.</span>
           </motion.span>
         )}
       </AnimatePresence>
@@ -144,6 +139,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         kbd: sidebarToggleLabel(),
         perform: () => toggleSidebar(),
       },
+      {
+        id: 'report-problem',
+        label: 'Segnala un problema',
+        icon: Bug,
+        kbd: bugReportLabel(),
+        perform: () => requestFeedbackReport({ afterMenuClose: true }),
+      },
     ],
     [sidebarCollapsed, toggleSidebar],
   );
@@ -175,6 +177,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         icon: Repeat,
       });
     }
+    items.push({
+      type: 'button',
+      label: 'Segnala un problema',
+      icon: Bug,
+      onClick: () => requestFeedbackReport({ afterMenuClose: true }),
+    });
     items.push({
       type: 'button',
       label: 'Esci',

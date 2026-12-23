@@ -12,7 +12,7 @@ export const TAB_DEFAULTS: Record<TabsPageKey, readonly string[]> = {
   servizi: ['servizi', 'categorie'],
   coupons: ['gift', 'gift_card'],
   bilancio: ['panoramica', 'spese', 'obiettivi'],
-  fiches: ['prenotate', 'arretrate', 'concluse', 'tutte'],
+  fiches: ['prenotate', 'arretrate', 'concluse', 'senza_scontrino', 'tutte'],
 } as const;
 
 export const TAB_LABELS: Record<TabsPageKey, Record<string, string>> = {
@@ -39,6 +39,7 @@ export const TAB_LABELS: Record<TabsPageKey, Record<string, string>> = {
     prenotate: 'Prenotate',
     arretrate: 'Arretrate',
     concluse: 'Concluse',
+    senza_scontrino: 'Senza scontrino',
     tutte: 'Tutte',
   },
 };

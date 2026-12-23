@@ -6,7 +6,8 @@ import { format, parse, isValid } from 'date-fns';
 import { it } from 'date-fns/locale';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { DURATION, EASE_GLIDE, EASE_OUT } from '@/lib/const/motion';
-import { Trash2, Mail, Phone, UserX, Archive, ArchiveRestore, Gift, CreditCard, Plane, KeyRound, Globe } from 'lucide-react';
+import { Trash2, Mail, Phone, UserX, Archive, ArchiveRestore, Gift, CreditCard, Plane, KeyRound, Globe, MessageCircle } from 'lucide-react';
+import { WHATSAPP_REMINDERS_LIVE } from '@/lib/whatsapp/config';
 import { emitTourEvent } from '@/lib/tutorials/tourEvents';
 import { useClientsStore } from '@/lib/stores/clients';
 import { useClientRatingsStore } from '@/lib/stores/client_ratings';
@@ -218,13 +219,15 @@ export default function ClientDetailPage() {
         });
       }
 
+      // Contacts go only through updateClientContact above. Send just the edited
+      // fields: `client` is the copy from before the save, and writing it back
+      // would wipe the email or phone that was just added.
       const { email: _email, phonePrefix: _prefix, phoneNumber: _number, password: _password, ...rest } = draft;
       void _email; void _prefix; void _number; void _password;
 
       await updateClient(client.id, {
-        ...client,
         ...rest,
-        birthDate: formattedBirthDate ?? undefined,
+        birthDate: formattedBirthDate,
       });
       messagePopup.getState().success('Cliente aggiornato con successo!');
       setIsEditing(false);
@@ -465,6 +468,7 @@ export default function ClientDetailPage() {
 
                 <DetailSection index={4} label="Prenotazioni online">
                   <OnlineBookingToggle client={client} setClient={setClient} />
+                  {WHATSAPP_REMINDERS_LIVE && <WhatsAppConsentToggle client={client} setClient={setClient} />}
                 </DetailSection>
 
                 <DetailSection index={5} label="App Lume">
@@ -619,6 +623,65 @@ function OnlineBookingToggle({
       checked={client.can_book_online}
       onChange={handleToggle}
       disabled={saving || client.isArchived}
+      className="surface-card gap-6 px-4 py-3"
+    />
+  );
+}
+
+// ---------------------------------------------------------------------------
+// WhatsApp consent for appointment reminders
+// ---------------------------------------------------------------------------
+
+function WhatsAppConsentToggle({
+  client,
+  setClient,
+}: {
+  client: Client;
+  setClient: (c: Client) => void;
+}) {
+  const salonName = useSalonSettingsStore((s) => s.settings?.name) ?? 'il salone';
+  const updateClient = useClientsStore((s) => s.updateClient);
+  const [saving, setSaving] = useState(false);
+  const hasPhone = client.hasPhone();
+
+  async function handleToggle() {
+    setSaving(true);
+    try {
+      const next = !client.whatsapp_opt_in;
+      const updated = await updateClient(client.id, {
+        whatsapp_opt_in: next,
+        whatsapp_opt_in_at: next ? new Date().toISOString() : null,
+        whatsapp_opt_in_source: next ? 'scheda' : null,
+      });
+      setClient(updated);
+      useClientsStore.setState((s) => ({
+        clients: s.clients.map((c) => (c.id === client.id ? updated : c)),
+      }));
+    } catch {
+      messagePopup.getState().error("Errore durante l'aggiornamento.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const description = !hasPhone
+    ? 'Aggiungi un numero di cellulare per inviare i promemoria su WhatsApp.'
+    : client.whatsapp_opt_in && client.whatsapp_opt_in_at
+      ? `Consenso registrato il ${new Date(client.whatsapp_opt_in_at).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}.`
+      : `Attiva solo se il cliente ha accettato di ricevere su WhatsApp i promemoria di ${salonName}, inviati tramite Lume.`;
+
+  return (
+    <SwitchRow
+      label={
+        <span className="inline-flex items-center gap-2">
+          <MessageCircle className="size-3.5 text-[var(--lume-text-muted)]" aria-hidden />
+          Promemoria su WhatsApp
+        </span>
+      }
+      description={description}
+      checked={client.whatsapp_opt_in}
+      onChange={handleToggle}
+      disabled={saving || client.isArchived || (!hasPhone && !client.whatsapp_opt_in)}
       className="surface-card gap-6 px-4 py-3"
     />
   );

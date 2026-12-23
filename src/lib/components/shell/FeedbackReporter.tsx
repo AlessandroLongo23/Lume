@@ -1,18 +1,16 @@
 'use client';
 
-// ds-ignore: stays local, the bug-report floating action button with its screenshot flow; its corner button has a look Button lacks (see below)
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Bug, Loader2 } from 'lucide-react';
+import { create } from 'zustand';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { Portal } from '@/lib/components/shared/ui/Portal';
-import { Tooltip } from '@/lib/components/shared/ui/Tooltip';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
 import { supabase } from '@/lib/supabase/client';
-import { bugReportLabel } from './keyboardShortcuts';
+import { DURATION } from '@/lib/const/motion';
 
-// The button sits on every admin page; the feedback modal (with its rich-text
-// editor, about 95KB) and the screenshot library load on the first click.
+// Mounted on every admin page; the feedback modal (with its rich-text editor,
+// about 95KB) and the screenshot library load on the first report.
 const loadFeedbackModal = () =>
   import('@/lib/components/feedback/AddFeedbackModal').then((m) => m.AddFeedbackModal);
 const AddFeedbackModal = dynamic(loadFeedbackModal, { ssr: false });
@@ -20,7 +18,33 @@ const AddFeedbackModal = dynamic(loadFeedbackModal, { ssr: false });
 const BUCKET = 'feedback-attachments';
 const FLASH_DURATION_MS = 220;
 
-export function BugButton() {
+/** Wait for a menu or the command palette to finish its exit, so it is not in the screenshot. */
+const MENU_EXIT_MS = DURATION.base * 1000 + 60;
+
+interface FeedbackReportState {
+  /** Bumped on every request; the reporter reacts to the change. */
+  requestId: number;
+  delayMs: number;
+  request: (opts?: { afterMenuClose?: boolean }) => void;
+}
+
+const useFeedbackReportStore = create<FeedbackReportState>((set) => ({
+  requestId: 0,
+  delayMs: 0,
+  request: (opts) =>
+    set((s) => ({ requestId: s.requestId + 1, delayMs: opts?.afterMenuClose ? MENU_EXIT_MS : 0 })),
+}));
+
+/** Opens the "Segnala un problema" flow: screenshot of the page, then the feedback modal. */
+export function requestFeedbackReport(opts?: { afterMenuClose?: boolean }) {
+  useFeedbackReportStore.getState().request(opts);
+}
+
+/**
+ * The screenshot-and-report flow, with no visible trigger of its own. It is
+ * opened from the user menu ("Segnala un problema") or with ⇧⌘B / Ctrl+Shift+B.
+ */
+export function FeedbackReporter() {
   const [isWorking, setIsWorking] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   // Mounted on the first open and kept, so the modal can play its exit.
@@ -29,7 +53,7 @@ export function BugButton() {
   const [showFlash, setShowFlash] = useState(false);
   const reduceMotion = useReducedMotion();
 
-  const handleClick = async () => {
+  const run = async () => {
     if (isWorking || isModalOpen) return;
     setIsWorking(true);
     // Fetch the modal's code while the screenshot is taken and uploaded.
@@ -75,9 +99,22 @@ export function BugButton() {
     setPendingPath(null);
   };
 
-  // Keep the keydown listener stable while still calling the latest handler.
-  const handleClickRef = useRef(handleClick);
-  handleClickRef.current = handleClick;
+  // Keep the listeners stable while still calling the latest handler.
+  const runRef = useRef(run);
+  runRef.current = run;
+
+  useEffect(() => {
+    let timer: number | undefined;
+    const unsubscribe = useFeedbackReportStore.subscribe((s, prev) => {
+      if (s.requestId === prev.requestId) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => runRef.current(), s.delayMs);
+    });
+    return () => {
+      unsubscribe();
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -86,7 +123,7 @@ export function BugButton() {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       e.preventDefault();
-      handleClickRef.current();
+      runRef.current();
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -95,24 +132,6 @@ export function BugButton() {
   return (
     <>
       <Portal>
-        <Tooltip label="Segnala un problema" shortcut={bugReportLabel()} side="left">
-          <button
-            // ds-ignore: floating action button pinned to the corner (float surface, 44px, rounded-xl, its own hover tint); Button has no floating variant
-            type="button"
-            data-bug-button=""
-            data-capture-hide=""
-            onClick={handleClick}
-            disabled={isWorking}
-            aria-label="Segnala un problema"
-            // ds-ignore: the floating action button's own hover, not a row in a list
-            className="surface-float fixed bottom-6 right-6 z-fab flex items-center justify-center size-11 rounded-xl text-[var(--lume-text-secondary)] hover:text-[var(--lume-text)] hover:bg-[color-mix(in_oklab,var(--lume-text)_4%,var(--lume-surface-raised))] active:scale-[0.97] motion-reduce:active:scale-100 transition-[background-color,color,scale] duration-[var(--duration-fast)] ease-[var(--ease-out)] disabled:cursor-not-allowed cursor-pointer"
-          >
-            {isWorking
-              ? <Loader2 className="size-5 animate-spin" strokeWidth={1.5} />
-              : <Bug className="size-5" strokeWidth={1.5} />}
-          </button>
-        </Tooltip>
-
         <AnimatePresence>
           {showFlash && !reduceMotion && (
             <motion.div

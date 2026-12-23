@@ -38,6 +38,7 @@ import { TextArea } from '@/lib/components/shared/ui/forms/TextArea';
 import { Field } from '@/lib/components/shared/ui/forms/Field';
 import { DateTimeField } from '@/lib/components/shared/ui/forms/DateTimeField';
 import { Callout } from '@/lib/components/shared/ui/Callout';
+import { CheckboxRow } from '@/lib/components/shared/ui/forms/CheckboxRow';
 import { Portal } from '@/lib/components/shared/ui/Portal';
 import { FloatingPanel } from '@/lib/components/shared/ui/FloatingPanel';
 import { ListBox, ListRow, ListEmpty } from '@/lib/components/shared/ui/list/ListBox';
@@ -331,6 +332,11 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
   const [selectedCoupons, setSelectedCoupons] = useState<SelectedCoupon[]>([]);
   // Closing a past appointment: which day its revenue counts on in reports.
   const [revenueOn, setRevenueOn] = useState<'appointment' | 'today'>('appointment');
+  // Whether the salon issued the fiscal receipt on its own register (no RT integration yet).
+  const [receiptIssued, setReceiptIssued] = useState(false);
+  const [savingReceipt, setSavingReceipt] = useState(false);
+  // The `fiche` prop is a snapshot; read the receipt flag from the store so a toggle shows at once.
+  const liveReceiptIssued = useFichesStore((s) => s.fiches.find((f) => f.id === fiche?.id)?.receipt_issued) ?? fiche?.receipt_issued ?? null;
 
   const lastValidBaseRef = useRef<Date | null>(null);
 
@@ -410,6 +416,7 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
     setSplits(INITIAL_SPLITS.map((s) => ({ ...s })));
     setSelectedCoupons([]);
     setRevenueOn('appointment');
+    setReceiptIssued(false);
     setIsSubmitting(false);
     setPendingAction(null);
     setShowEditConfirm(false);
@@ -981,6 +988,19 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
     }
   }
 
+  /** Closed fiche: mark the fiscal receipt as issued (or not) after the fact. */
+  async function handleReceiptIssuedChange(value: boolean) {
+    if (!fiche) return;
+    setSavingReceipt(true);
+    try {
+      await updateFiche(fiche.id, { receipt_issued: value });
+    } catch (err) {
+      messagePopup.getState().error(err instanceof Error ? err.message : 'Impossibile aggiornare la fiche.');
+    } finally {
+      setSavingReceipt(false);
+    }
+  }
+
   async function handlePay(allowOperatorOverlap = false) {
     if (!validateForm()) {
       setActiveTopTab('edit');
@@ -1003,7 +1023,7 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
       }
 
       const revenueDate = closingLate && revenueOn === 'today' ? format(new Date(), 'yyyy-MM-dd') : null;
-      await closeFiche(ficheId, salonId, payments, revenueDate);
+      await closeFiche(ficheId, salonId, payments, revenueDate, receiptIssued);
       // Advances the "Conferma pagamento" step of the incassa-fiche guide.
       emitTourEvent('fiche:closed');
       onClose();
@@ -1734,6 +1754,16 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
                   </Callout>
                 )}
 
+                {fiche && liveReceiptIssued !== null && (
+                  <CheckboxRow
+                    label="Scontrino emesso"
+                    description={liveReceiptIssued ? undefined : 'Spunta quando lo hai battuto sul registratore di cassa.'}
+                    checked={liveReceiptIssued}
+                    disabled={savingReceipt}
+                    onChange={(v) => void handleReceiptIssuedChange(v)}
+                  />
+                )}
+
                 <div className="flex flex-col gap-2">
                   <p className="text-xs font-medium text-[var(--lume-text-secondary)]">
                     Pagamenti registrati
@@ -1841,6 +1871,12 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
                   onCashGivenChange={setCashGiven}
                   splits={splits}
                   onSplitsChange={setSplits}
+                />
+                <CheckboxRow
+                  label="Scontrino emesso"
+                  description={<>Batti <span className="tabular-nums">{formatCurrency(effectiveTotal)}</span> sul registratore di cassa, poi spunta. Le fiche senza scontrino restano in Fiches, sotto &quot;Senza scontrino&quot;.</>}
+                  checked={receiptIssued}
+                  onChange={setReceiptIssued}
                 />
               </div>
             </div>

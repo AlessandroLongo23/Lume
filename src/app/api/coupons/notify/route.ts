@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
+import { createClient as createServerClient } from '@/lib/supabase/server';
+import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
+import { isSalonStaff } from '@/lib/auth/roles';
+import { salonSender } from '@/lib/email/sender';
+import { romeDate } from '@/lib/utils/rome-time';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -14,6 +19,12 @@ function escapeHtml(s: string): string {
 
 export async function POST(request: NextRequest) {
   try {
+    const supabase = await createServerClient();
+    const caller = await getCallerProfile(supabase);
+    if (!caller || !isSalonStaff(caller.role)) {
+      return NextResponse.json({ success: false, error: 'Non autorizzato' }, { status: 403 });
+    }
+
     const { to, firstName, kind, validUntil, salonName, message } = await request.json() as {
       to: string;
       firstName?: string;
@@ -30,9 +41,7 @@ export async function POST(request: NextRequest) {
     const safeFirstName = escapeHtml(firstName ?? '');
     const safeSalon = escapeHtml(salonName);
     const safeMessage = escapeHtml(message).replace(/\n/g, '<br/>');
-    const safeUntil = new Date(validUntil).toLocaleDateString('it-IT', {
-      day: '2-digit', month: 'long', year: 'numeric',
-    });
+    const safeUntil = romeDate(new Date(validUntil));
 
     const heading = kind === 'gift_card' ? 'Hai ricevuto una gift card!' : 'Hai ricevuto un coupon!';
 
@@ -58,7 +67,7 @@ export async function POST(request: NextRequest) {
       : `Hai ricevuto un coupon da ${salonName}`;
 
     const { error } = await resend.emails.send({
-      from: 'Lume <onboarding@resend.dev>',
+      from: salonSender(salonName),
       to: [to],
       subject,
       html,

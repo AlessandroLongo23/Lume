@@ -13,8 +13,7 @@
 //     style attribute — we sanitise to a hex match before insertion so a
 //     malformed brand_color value can't break out of the attribute.
 
-import { format } from 'date-fns';
-import { it } from 'date-fns/locale';
+import { romeDateTime } from '@/lib/utils/rome-time';
 
 export type BookingEmailVariant =
   | 'created'           // initial auto-confirm
@@ -44,10 +43,10 @@ export interface BookingEmailParams {
     durationMinutes: number;
   };
   /**
-   * Public cancel link (lume.app/<slug>/prenotazione/<token>). Only the
-   * pre-appointment client-facing variants surface it — the 'declined',
-   * 'cancelled' and 'reminder' variants don't (declined/cancelled have
-   * nothing to cancel, and the reminder is sent too late to matter).
+   * Public cancel link (lume.app/<slug>/prenotazione/<token>). The
+   * pre-appointment variants surface it, the reminder included (its token
+   * allows cancelling up to the start); 'declined' and 'cancelled' have
+   * nothing to cancel.
    */
   cancelUrl?: string | null;
 }
@@ -83,7 +82,7 @@ function formatLocation(salon: BookingEmailParams['salon']): string | null {
 }
 
 function whenLabel(startAt: Date): string {
-  return `${format(startAt, "EEEE d MMMM yyyy", { locale: it })} · ${format(startAt, 'HH:mm')}`;
+  return romeDateTime(startAt, { year: true });
 }
 
 // Google Calendar's quick-add URL — works without any auth on the client.
@@ -187,12 +186,12 @@ function variantCopy(variant: BookingEmailVariant, salonName: string): Copy {
         subject: `Promemoria appuntamento · ${salonName}`,
         heading: 'Promemoria appuntamento',
         intro: `Ti ricordiamo il tuo appuntamento presso <strong>${esc(salonName)}</strong>. Ci vediamo presto!`,
-        footer: 'Se non riesci a venire, contatta il salone il prima possibile così possiamo liberare il tuo orario.',
+        footer: 'Se non riesci a venire, disdici dal link qui sopra fino all\'orario dell\'appuntamento: così il salone può liberare il tuo posto.',
         pillBg: '#dbeafe',
         pillFg: '#1e3a8a',
         pillLabel: 'Promemoria',
         showCalendarCta: true,
-        showCancelLink: false,
+        showCancelLink: true,
       };
   }
 }

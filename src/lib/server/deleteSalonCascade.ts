@@ -10,19 +10,20 @@ async function run(
   if (error) throw new Error(`${step}: ${error.message}`);
 }
 
+/**
+ * True only when nothing in the system uses this login any more. Staff and
+ * platform admins always have a `profiles` row, so they are never orphaned
+ * until that row is gone. A failed lookup counts as "in use": the caller
+ * deletes the login on true, and deleting an owner's login deletes the salon.
+ */
 async function isAuthUserOrphaned(admin: Admin, userId: string): Promise<boolean> {
-  const [
-    { count: ownerCount },
-    { count: operatorCount },
-    { count: clientCount },
-    { count: profileCount },
-  ] = await Promise.all([
+  const results = await Promise.all([
     admin.from('salons').select('*', { count: 'exact', head: true }).eq('owner_id', userId),
     admin.from('operators').select('*', { count: 'exact', head: true }).eq('user_id', userId),
     admin.from('clients').select('*', { count: 'exact', head: true }).eq('user_id', userId),
     admin.from('profiles').select('*', { count: 'exact', head: true }).eq('id', userId),
   ]);
-  return ((ownerCount ?? 0) + (operatorCount ?? 0) + (clientCount ?? 0) + (profileCount ?? 0)) === 0;
+  return results.every(({ count, error }) => !error && count === 0);
 }
 
 /**

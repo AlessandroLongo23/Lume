@@ -6,6 +6,8 @@ import { canManageSalon } from '@/lib/auth/roles';
 import { randomBytes } from 'crypto';
 import { sendMembershipInviteEmail } from '@/lib/email/membershipInvite';
 import { createAdminClient, type AdminClient } from '@/lib/supabase/admin';
+import { isAuthUserOrphaned } from '@/lib/server/deleteSalonCascade';
+import { canAddActiveOperator, isOperatorLimitError, operatorLimitBody } from '@/lib/stripe/prices';
 
 type ExistingUserLookup = {
   userId: string;
@@ -141,6 +143,12 @@ export async function POST(request: NextRequest) {
       : null;
 
     const supabaseAdmin = createAdminClient();
+
+    const capacity = await canAddActiveOperator(supabaseAdmin, profile.salon_id);
+    if (!capacity.ok) {
+      return NextResponse.json(operatorLimitBody(capacity.tier, capacity.limit), { status: 402 });
+    }
+
     const wantsAccount = !!email && !!password;
 
     // Branch 1: no-auth operator. Skip auth.users + profiles entirely.
@@ -292,6 +300,12 @@ export async function POST(request: NextRequest) {
         await supabaseAdmin.auth.admin.deleteUser(createdAuthUserId);
       } catch { /* best-effort cleanup */ }
     }
+    if (isOperatorLimitError(error)) {
+      return NextResponse.json(
+        { success: false, code: 'operator_limit', error: 'Hai raggiunto il numero di operatori del tuo piano.' },
+        { status: 402 },
+      );
+    }
     const msg = error instanceof Error ? error.message : 'Unknown error';
     console.error('Error creating operator:', error);
     return NextResponse.json({ success: false, error: msg }, { status: 500 });
@@ -314,6 +328,12 @@ export async function PATCH(request: NextRequest) {
     const supabaseAdmin = createAdminClient();
 
     if (action === 'archive' || action === 'restore') {
+      if (action === 'restore') {
+        const capacity = await canAddActiveOperator(supabaseAdmin, profile.salon_id);
+        if (!capacity.ok) {
+          return NextResponse.json(operatorLimitBody(capacity.tier, capacity.limit), { status: 402 });
+        }
+      }
       const archived_at = action === 'archive' ? new Date().toISOString() : null;
       const { error: dbError } = await supabaseAdmin
         .from('operators')
@@ -478,6 +498,12 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json({ success: false, error: 'Invalid action' }, { status: 400 });
   } catch (error) {
+    if (isOperatorLimitError(error)) {
+      return NextResponse.json(
+        { success: false, code: 'operator_limit', error: 'Hai raggiunto il numero di operatori del tuo piano.' },
+        { status: 402 },
+      );
+    }
     const msg = error instanceof Error ? error.message : 'Unknown error';
     console.error('Error patching operator:', msg);
     return NextResponse.json({ success: false, error: msg }, { status: 500 });
@@ -511,6 +537,24 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Operator not found' }, { status: 404 });
     }
 
+    // The owner's card shares the owner's login. Removing it would take their
+    // access away, and deleting that login deletes the salon with it
+    // (salons.owner_id is ON DELETE CASCADE).
+    if (operatorData.user_id) {
+      const { data: salon, error: salonError } = await supabaseAdmin
+        .from('salons')
+        .select('owner_id')
+        .eq('id', profile.salon_id)
+        .single();
+      if (salonError) throw salonError;
+      if (salon.owner_id === operatorData.user_id) {
+        return NextResponse.json(
+          { success: false, error: 'Il proprietario del salone non può essere eliminato. Se non lavora in agenda, archivialo.' },
+          { status: 409 },
+        );
+      }
+    }
+
     const { error: dbError } = await supabaseAdmin
       .from('operators')
       .delete()
@@ -531,7 +575,9 @@ export async function DELETE(request: NextRequest) {
       // Only delete the auth identity if this user has no remaining
       // attachments to ANY salon. With multi-salon memberships, the user might
       // be an owner or operator elsewhere — preserve their account.
-      const [otherMemberships, clientLinks] = await Promise.all([
+      // The same goes for someone who owns a salon or is a platform admin. A
+      // failed lookup also keeps the account.
+      const [otherMemberships, clientLinks, ownedSalons, adminProfile] = await Promise.all([
         supabaseAdmin
           .from('user_salon_memberships')
           .select('id', { count: 'exact', head: true })
@@ -540,15 +586,26 @@ export async function DELETE(request: NextRequest) {
           .from('clients')
           .select('id', { count: 'exact', head: true })
           .eq('user_id', operatorData.user_id),
+        supabaseAdmin
+          .from('salons')
+          .select('id', { count: 'exact', head: true })
+          .eq('owner_id', operatorData.user_id),
+        supabaseAdmin
+          .from('profiles')
+          .select('id', { count: 'exact', head: true })
+          .eq('id', operatorData.user_id)
+          .eq('is_platform_admin', true),
       ]);
 
-      const hasOtherMemberships = (otherMemberships.count ?? 0) > 0;
-      const hasClientLinks      = (clientLinks.count ?? 0) > 0;
+      const isUnused = [otherMemberships, clientLinks, ownedSalons, adminProfile]
+        .every(({ count, error }) => !error && count === 0);
 
-      if (!hasOtherMemberships && !hasClientLinks) {
+      if (isUnused) {
         await supabaseAdmin.from('user_active_salon').delete().eq('user_id', operatorData.user_id);
         await supabaseAdmin.from('profiles').delete().eq('id', operatorData.user_id);
-        await supabaseAdmin.auth.admin.deleteUser(operatorData.user_id);
+        if (await isAuthUserOrphaned(supabaseAdmin, operatorData.user_id)) {
+          await supabaseAdmin.auth.admin.deleteUser(operatorData.user_id);
+        }
       } else {
         // Keep the auth user but make sure their active salon isn't this
         // (now-removed) one.
@@ -574,8 +631,8 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Unknown error';
-    console.error('Error deleting operator:', msg);
-    return NextResponse.json({ success: false, error: msg }, { status: 500 });
+    // The dialog shows this text, so keep the database error in the log only.
+    console.error('Error deleting operator:', error);
+    return NextResponse.json({ success: false, error: "Errore durante l'eliminazione." }, { status: 500 });
   }
 }

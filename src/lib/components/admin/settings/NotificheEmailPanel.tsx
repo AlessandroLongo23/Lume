@@ -10,12 +10,15 @@ import { BookingEmailPreviewModal } from './BookingEmailPreviewModal';
 import { useSalonSettingsStore } from '@/lib/stores/salonSettings';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
 import type { SalonEmailNotifications } from '@/lib/types/Salon';
+import { WHATSAPP_REMINDERS_LIVE } from '@/lib/whatsapp/config';
+import { WHATSAPP_MONTHLY_ALLOWANCE } from '@/lib/stripe/whatsappPacks';
 
 interface FormState {
   sender_name: string;
   reply_to: string;
   appointment_reminder_enabled: boolean;
   appointment_reminder_hours: number;
+  appointment_reminder_whatsapp: boolean;
   birthday_wishes_enabled: boolean;
   fiche_by_email_enabled: boolean;
 }
@@ -28,6 +31,7 @@ function fromSettings(en: SalonEmailNotifications | undefined): FormState {
     reply_to: en?.reply_to ?? '',
     appointment_reminder_enabled: en?.appointment_reminder?.enabled ?? false,
     appointment_reminder_hours: en?.appointment_reminder?.hours_before ?? DEFAULT_REMINDER_HOURS,
+    appointment_reminder_whatsapp: en?.appointment_reminder?.whatsapp ?? false,
     birthday_wishes_enabled: en?.birthday_wishes?.enabled ?? false,
     fiche_by_email_enabled: en?.fiche_by_email?.enabled ?? false,
   };
@@ -76,6 +80,7 @@ export function NotificheEmailPanel() {
         appointment_reminder: {
           enabled: form.appointment_reminder_enabled,
           hours_before: form.appointment_reminder_hours,
+          whatsapp: form.appointment_reminder_whatsapp,
         },
         birthday_wishes: { enabled: form.birthday_wishes_enabled },
         fiche_by_email: { enabled: form.fiche_by_email_enabled },
@@ -145,7 +150,7 @@ export function NotificheEmailPanel() {
 
       <SettingsCard
         title="Promemoria appuntamento"
-        description="Inviato al cliente prima dell'appuntamento."
+        description="Inviato al cliente prima dell'appuntamento, con un link per disdire fino all'orario: se disdice, l'appuntamento si annulla e ricevi una notifica."
       >
         <SwitchRow
           label="Attiva promemoria"
@@ -172,6 +177,15 @@ export function NotificheEmailPanel() {
             fieldClassName="w-44"
             className="tabular-nums"
           />
+          {WHATSAPP_REMINDERS_LIVE && (
+            <SwitchRow
+              className="mt-4"
+              label="Invia su WhatsApp"
+              description={`Ai clienti che hanno dato il consenso nella scheda. Gli altri lo ricevono per email. ${WHATSAPP_MONTHLY_ALLOWANCE} messaggi al mese sono inclusi nel piano.`}
+              checked={form.appointment_reminder_whatsapp}
+              onChange={() => setField('appointment_reminder_whatsapp', !form.appointment_reminder_whatsapp)}
+            />
+          )}
         </div>
       </SettingsCard>
 

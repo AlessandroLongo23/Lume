@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { getStripe } from '@/lib/stripe/client';
-import { STRIPE_MONTHLY_PRICE_ID, STRIPE_YEARLY_PRICE_ID } from '@/lib/stripe/config';
+import { countActiveOperators, resolvePriceId } from '@/lib/stripe/prices';
+import { isPlanTier, tierForOperatorCount, tierRank } from '@/lib/stripe/tiers';
 import { canManageSalon } from '@/lib/auth/roles';
 import { createAdminClient } from '@/lib/supabase/admin';
 
@@ -24,12 +25,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Solo il proprietario può gestire l\'abbonamento.' }, { status: 403 });
     }
 
-    const { plan } = await request.json();
-
-    const priceId = plan === 'monthly' ? STRIPE_MONTHLY_PRICE_ID : plan === 'yearly' ? STRIPE_YEARLY_PRICE_ID : null;
-    if (!priceId) {
+    // `plan` is the billing interval; `tier` is optional and may only be at or
+    // above the tier the salon's active operators require.
+    const { plan, tier: requestedTier } = await request.json();
+    if (plan !== 'monthly' && plan !== 'yearly') {
       return NextResponse.json({ error: 'Piano non valido.' }, { status: 400 });
     }
+    const requiredTier = tierForOperatorCount(await countActiveOperators(supabaseAdmin, profile.salon_id));
+    const tier = isPlanTier(requestedTier) && tierRank(requestedTier) > tierRank(requiredTier)
+      ? requestedTier
+      : requiredTier;
+    const priceId = await resolvePriceId(tier, plan);
 
     const { data: salon } = await supabaseAdmin
       .from('salons')
@@ -65,10 +71,14 @@ export async function POST(request: NextRequest) {
       line_items: [{ price: priceId, quantity: 1 }],
       success_url: `${origin}/admin/subscribe?success=true`,
       cancel_url: `${origin}/admin/subscribe`,
-      metadata: { salon_id: salon.id },
+      metadata: { salon_id: salon.id, tier },
       subscription_data: {
         metadata: { salon_id: salon.id },
       },
+      // Italian salons are businesses: collect the VAT number on the invoice.
+      tax_id_collection: { enabled: true },
+      billing_address_collection: 'required',
+      customer_update: { name: 'auto', address: 'auto' },
     });
 
     return NextResponse.json({ url: session.url });

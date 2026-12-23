@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { format } from 'date-fns';
-import { it } from 'date-fns/locale';
+import { romeDateTime } from '@/lib/utils/rome-time';
 import { createClient } from '@/lib/supabase/server';
 import { sendBookingEmail } from '@/lib/email/bookingConfirmation';
 import { emitBookingCancelled } from '@/lib/notifications/emit';
@@ -118,7 +117,7 @@ export async function POST(request: NextRequest) {
   // Fire staff notifications (owner + assigned operator). Best-effort.
   try {
     const start = new Date(row.start_at);
-    const whenLabel = `${format(start, "EEEE d MMMM", { locale: it })} · ${format(start, 'HH:mm')}`;
+    const whenLabel = romeDateTime(start);
     const clientName = [row.client_first, row.client_last].filter(Boolean).join(' ').trim();
     const body = `${clientName || 'Cliente'} · ${whenLabel}`;
     const operatorUserId = row.operator_id ? await loadOperatorUserId(row.operator_id) : null;

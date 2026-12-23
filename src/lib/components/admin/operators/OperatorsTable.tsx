@@ -23,6 +23,7 @@ import {
   SortIndicator,
 } from '@/lib/components/shared/ui/table/tableStyles';
 import { useRouter } from 'next/navigation';
+import { useOperatorLimitGate } from '@/lib/hooks/useOperatorLimitGate';
 import { useOperatorsStore } from '@/lib/stores/operators';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
 import { Operator } from '@/lib/types/Operator';
@@ -46,6 +47,7 @@ export function OperatorsTable({ operators, showArchived = false }: OperatorsTab
   const router = useRouter();
   const isLoading = useOperatorsStore((s) => s.isLoading);
   const restoreOperator = useOperatorsStore((s) => s.restoreOperator);
+  const gateOperatorLimit = useOperatorLimitGate();
   const pendingInvites = useOperatorsStore((s) => s.pendingInvites);
   const pendingEmailSet = useMemo(
     () => new Set(pendingInvites.map((inv) => inv.email.toLowerCase())),
@@ -183,7 +185,9 @@ export function OperatorsTable({ operators, showArchived = false }: OperatorsTab
     manualFiltering: true,
   });
 
-  const handleRestore = async (operator: Operator) => {
+  const handleRestore = (operator: Operator) => gateOperatorLimit(() => void restore(operator));
+
+  const restore = async (operator: Operator) => {
     try {
       await restoreOperator(operator.id);
       messagePopup.getState().success('Operatore ripristinato con successo.');

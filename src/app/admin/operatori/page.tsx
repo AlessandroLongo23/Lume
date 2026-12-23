@@ -16,6 +16,7 @@ import { Button } from '@/lib/components/shared/ui/Button';
 import { PageHeader } from '@/lib/components/shared/ui/PageHeader';
 import { DropdownMenu, type DropdownMenuItem } from '@/lib/components/shared/ui/DropdownMenu';
 import type { Operator } from '@/lib/types/Operator';
+import { useOperatorLimitGate } from '@/lib/hooks/useOperatorLimitGate';
 
 export default function OperatoriPage() {
   const router = useRouter();
@@ -31,11 +32,14 @@ export default function OperatoriPage() {
   const [commandTarget, setCommandTarget] = useState<Operator | null>(null);
   const [editedOperator, setEditedOperator] = useState<Partial<Operator>>({});
   const [commandMode, setCommandMode] = useState<'edit' | 'delete' | null>(null);
+  const gateOperatorLimit = useOperatorLimitGate();
+  // A full plan opens the plans page in place of the form.
+  const openAdd = () => gateOperatorLimit(() => setShowAdd(true));
 
   useEffect(() => {
     if (searchParams.get('new') === '1') {
-      setShowAdd(true);
       router.replace('/admin/operatori');
+      openAdd();
       return;
     }
     const editId = searchParams.get('edit');
@@ -113,7 +117,7 @@ export default function OperatoriPage() {
               <Button
                 variant="primary"
                 leadingIcon={UserPlus}
-                onClick={() => setShowAdd(true)}
+                onClick={openAdd}
                 data-tour="action-operator-create"
               >
                 Nuovo operatore
@@ -131,7 +135,7 @@ export default function OperatoriPage() {
             title="Nessun operatore trovato"
             description="Aggiungi il tuo primo operatore per iniziare a gestire il team."
             secondaryAction={{ label: 'Importa dati', icon: ArrowDownToLine, onClick: () => setShowImport(true) }}
-            action={{ label: 'Nuovo operatore', icon: UserPlus, onClick: () => setShowAdd(true) }}
+            action={{ label: 'Nuovo operatore', icon: UserPlus, onClick: openAdd }}
           />
         ) : (
           <OperatorsTable operators={visibleOperators} showArchived={showArchived} />

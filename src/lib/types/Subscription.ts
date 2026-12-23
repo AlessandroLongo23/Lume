@@ -1,3 +1,5 @@
+import type { PlanTier } from '@/lib/stripe/tiers';
+
 export type SubscriptionStatus =
   | 'trialing'
   | 'active'
@@ -22,7 +24,12 @@ export interface SubscriptionInfo {
   earnedCredits:          number;
   referralExtensionUntil: string | null;
   isOnReferralCredit:     boolean;
-  availablePlanChange:    'upgrade-yearly' | null;
+  subscriptionTier:       PlanTier | null;
+  activeOperators:        number;
+  requiredTier:           PlanTier;
+  renewalTier:            PlanTier | null;
+  whatsappIncluded:       number;
+  whatsappPurchased:      number;
   role:                   string;
 }
 

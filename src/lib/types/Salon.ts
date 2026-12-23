@@ -15,7 +15,8 @@ export interface SalonFiscal {
 export interface SalonEmailNotifications {
   sender_name?: string;
   reply_to?: string;
-  appointment_reminder?: { enabled: boolean; hours_before: number };
+  /** `whatsapp`: send on WhatsApp to clients who opted in; email otherwise. */
+  appointment_reminder?: { enabled: boolean; hours_before: number; whatsapp?: boolean };
   birthday_wishes?: { enabled: boolean };
   fiche_by_email?: { enabled: boolean };
 }

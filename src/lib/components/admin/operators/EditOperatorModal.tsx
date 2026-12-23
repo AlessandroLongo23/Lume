@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { User, AtSign, Phone, Archive, ArchiveRestore } from 'lucide-react';
+import { useOperatorLimitGate } from '@/lib/hooks/useOperatorLimitGate';
 import { useOperatorsStore } from '@/lib/stores/operators';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
 import { Callout } from '@/lib/components/shared/ui/Callout';
@@ -29,6 +30,7 @@ export function EditOperatorModal({ isOpen, onClose, editedOperator, onEditedOpe
   const updateOperator = useOperatorsStore((s) => s.updateOperator);
   const archiveOperator = useOperatorsStore((s) => s.archiveOperator);
   const restoreOperator = useOperatorsStore((s) => s.restoreOperator);
+  const gateOperatorLimit = useOperatorLimitGate();
   const [errors, setErrors] = useState(emptyErrors());
 
   useEffect(() => {
@@ -72,6 +74,9 @@ export function EditOperatorModal({ isOpen, onClose, editedOperator, onEditedOpe
     if (!selectedOperator) return;
     try {
       if (selectedOperator.isArchived) {
+        let blocked = true;
+        gateOperatorLimit(() => { blocked = false; });
+        if (blocked) return;
         await restoreOperator(selectedOperator.id);
         messagePopup.getState().success('Operatore ripristinato.');
       } else {

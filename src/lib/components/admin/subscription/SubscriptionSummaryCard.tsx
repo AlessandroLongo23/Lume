@@ -6,6 +6,7 @@ import { useSubscriptionStore } from '@/lib/stores/subscription';
 import { Button } from '@/lib/components/shared/ui/Button';
 import { StatusDot } from '@/lib/components/shared/ui/StatusDot';
 import { formatCurrency } from '@/lib/utils/format';
+import { TIERS, formatCents, priceCents } from '@/lib/stripe/tiers';
 
 const PLAN_LABEL: Record<string, string> = {
   monthly: 'Mensile',
@@ -37,10 +38,15 @@ export function SubscriptionSummaryCard() {
   const paymentMethod      = useSubscriptionStore((s) => s.paymentMethod);
   const nextChargeAmount   = useSubscriptionStore((s) => s.nextChargeAmount);
   const isOnReferralCredit = useSubscriptionStore((s) => s.isOnReferralCredit);
+  const subscriptionTier   = useSubscriptionStore((s) => s.subscriptionTier);
+  const renewalTier        = useSubscriptionStore((s) => s.renewalTier);
 
   const [portalLoading, setPortalLoading] = useState(false);
 
-  const planLabel = subscriptionPlan ? PLAN_LABEL[subscriptionPlan] ?? subscriptionPlan : '—';
+  const intervalLabel = subscriptionPlan ? PLAN_LABEL[subscriptionPlan] ?? subscriptionPlan : null;
+  const planLabel = subscriptionTier
+    ? `${TIERS[subscriptionTier].name}${intervalLabel ? ` · ${intervalLabel.toLowerCase()}` : ''}`
+    : intervalLabel ?? '—';
   const renewalDate = formatRenewalDate(subscriptionEndsAt);
   const isCanceling = !!cancelAt;
   const cardBrand = paymentMethod
@@ -90,6 +96,12 @@ export function SubscriptionSummaryCard() {
               </span>
             )}
           </div>
+          {renewalTier && subscriptionPlan && !isCanceling && (
+            <div className="mt-2 text-xs text-[var(--lume-text-secondary)]">
+              Hai meno operatori: dal rinnovo passi al piano {TIERS[renewalTier].name},{' '}
+              <span className="tabular-nums">{formatCents(priceCents(renewalTier, subscriptionPlan))} €</span>.
+            </div>
+          )}
           {isOnReferralCredit && !isCanceling && (
             <div className="mt-2 inline-flex items-center gap-1.5 text-xs text-[var(--lume-text-secondary)]">
               <Gift className="size-3.5 text-success-strong" aria-hidden />

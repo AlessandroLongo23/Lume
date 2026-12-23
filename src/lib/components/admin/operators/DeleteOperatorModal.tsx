@@ -28,8 +28,8 @@ export function DeleteOperatorModal({ isOpen, onClose, selectedOperator }: Delet
       await deleteOperator(selectedOperator.id);
       messagePopup.getState().success('Operatore eliminato definitivamente.');
       onClose();
-    } catch {
-      messagePopup.getState().error("Errore durante l'eliminazione.");
+    } catch (err) {
+      messagePopup.getState().error(err instanceof Error ? err.message : "Errore durante l'eliminazione.");
     } finally {
       setBusy(false);
     }

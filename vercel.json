@@ -1,0 +1,16 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/appointment-reminders",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/demo-refresh",
+      "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/cron/sync-plan-tiers",
+      "schedule": "0 3 * * *"
+    }
+  ]
+}

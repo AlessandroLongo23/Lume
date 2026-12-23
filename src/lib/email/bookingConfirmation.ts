@@ -1,4 +1,5 @@
 import { Resend } from 'resend';
+import { salonSender } from './sender';
 import {
   renderBookingEmail,
   type BookingEmailParams,
@@ -18,11 +19,11 @@ export type { BookingEmailVariant };
  * Best-effort: callers are expected to wrap this in a try/catch and never
  * surface a Resend failure as a booking failure.
  */
-export async function sendBookingEmail(params: BookingEmailParams): Promise<void> {
+export async function sendBookingEmail(params: BookingEmailParams): Promise<string | null> {
   const { subject, html } = renderBookingEmail(params);
 
-  const { error } = await resend.emails.send({
-    from: `${params.salon.name} <noreply@lumeapp.it>`,
+  const { data, error } = await resend.emails.send({
+    from: salonSender(params.salon.name),
     to: [params.toEmail],
     subject,
     html,
@@ -31,4 +32,5 @@ export async function sendBookingEmail(params: BookingEmailParams): Promise<void
   if (error) {
     throw new Error(`Resend error: ${error.message}`);
   }
+  return data?.id ?? null;
 }

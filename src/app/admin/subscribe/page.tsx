@@ -3,12 +3,14 @@
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
-  Check, Copy, CreditCard, Gift, Loader2, Crown,
-  Clock3, Sparkles, Store, ExternalLink,
+  Check, Copy, CreditCard, Gift, Loader2,
+  Clock3, Sparkles, Store, ExternalLink, Users,
 } from 'lucide-react';
 import { useSubscriptionStore, type Referral } from '@/lib/stores/subscription';
 import { formatDateDisplay } from '@/lib/utils/format';
-import { PLANS } from '@/lib/stripe/config';
+import { PlanPicker } from '@/lib/components/admin/subscription/PlanPicker';
+import { WhatsAppCreditsSection } from '@/lib/components/admin/subscription/WhatsAppCreditsSection';
+import { TIERS } from '@/lib/stripe/tiers';
 import { SubscriptionSummaryCard } from '@/lib/components/admin/subscription/SubscriptionSummaryCard';
 import { InvoiceList } from '@/lib/components/admin/subscription/InvoiceList';
 import { CancelSubscriptionModal } from '@/lib/components/admin/subscription/CancelSubscriptionModal';
@@ -61,147 +63,6 @@ function PastDueChip() {
     >
       Aggiorna il metodo di pagamento per non perdere l&apos;accesso.
     </Callout>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Plan card — used in two contexts:
-//   * Trial state: full pricing card, monthly secondary / yearly primary.
-//   * Active state: compact "switch plan" rows, both secondary, current
-//     plan disabled. We render the same component with `compact` flag.
-// ─────────────────────────────────────────────────────────────────────────────
-function PlanCard({
-  planKey,
-  recommended,
-  isCurrentPlan,
-  isOperator,
-  hasActiveSub,
-}: {
-  planKey:       'monthly' | 'yearly';
-  recommended?:  boolean;
-  isCurrentPlan: boolean;
-  isOperator:    boolean;
-  hasActiveSub:  boolean;
-}) {
-  const plan = PLANS[planKey];
-  const [loading, setLoading] = useState(false);
-
-  const handleSubscribe = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch('/api/stripe/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan: planKey }),
-      });
-      const data = await res.json();
-      if (data.url) window.location.href = data.url;
-    } catch { setLoading(false); }
-  };
-
-  const handleChangePlan = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch('/api/stripe/portal', { method: 'POST' });
-      const data = await res.json();
-      if (data.url) window.location.href = data.url;
-    } catch { setLoading(false); }
-  };
-
-  // Yearly is the recommended path — gets the indigo primary CTA.
-  // Monthly is secondary (graphite-on-white) so we don't burn the indigo budget.
-  const isPrimary = !!recommended;
-
-  // The featured plan carries the only indigo on the page: its edge and its button.
-  // The featured plan swaps the card's hairline for an accent edge.
-  const cardClass = recommended && !isCurrentPlan
-    // ds-ignore: surface-card's fill and radius with an accent edge in place of its hairline; surface-card's own box-shadow would compete with the accent one
-    ? 'rounded-xl bg-[var(--lume-surface-raised)] shadow-[inset_0_0_0_1.5px_var(--lume-accent)]'
-    : 'surface-card';
-
-  const renderButton = () => {
-    if (isOperator) {
-      return (
-        <p className="mt-6 text-sm text-[var(--lume-text-secondary)]">
-          Contatta il proprietario del salone per attivare l&apos;abbonamento.
-        </p>
-      );
-    }
-
-    if (isCurrentPlan) {
-      return (
-        <Button
-          variant="secondary"
-          leadingIcon={Check}
-          disabled
-          className="mt-6"
-        >
-          Il tuo piano attuale
-        </Button>
-      );
-    }
-
-    if (hasActiveSub) {
-      return (
-        <Button
-          variant="secondary"
-          loading={loading}
-          leadingIcon={CreditCard}
-          onClick={handleChangePlan}
-          className="mt-6"
-        >
-          Cambia piano
-        </Button>
-      );
-    }
-
-    if (isPrimary) {
-      return (
-        <Button
-          variant="primary"
-          loading={loading}
-          leadingIcon={CreditCard}
-          onClick={handleSubscribe}
-          className="mt-6"
-        >
-          Abbonati
-        </Button>
-      );
-    }
-
-    // Secondary CTA for the non-recommended monthly plan during trial.
-    return (
-      <Button
-        variant="secondary"
-        loading={loading}
-        leadingIcon={CreditCard}
-        onClick={handleSubscribe}
-        className="mt-6"
-      >
-        Abbonati
-      </Button>
-    );
-  };
-
-  const badge = 'badge' in plan && plan.badge ? plan.badge : null;
-
-  return (
-    <div className={`flex flex-col p-6 sm:p-8 ${cardClass}`}>
-      <div className="flex items-start justify-between gap-3">
-        <h3 className="text-lg font-medium tracking-tight text-[var(--lume-text)]">{plan.name}</h3>
-        {isCurrentPlan ? (
-          <StatusDot tone="success" className="text-xs">Piano attivo</StatusDot>
-        ) : badge ? (
-          <span className="text-xs text-[var(--lume-text-secondary)] whitespace-nowrap">{badge}</span>
-        ) : null}
-      </div>
-      <p className="mt-1 text-sm text-[var(--lume-text-secondary)]">{plan.description}</p>
-      <div className="mt-6 flex items-baseline gap-1.5">
-        <span className="tabular-nums text-4xl leading-none font-normal tracking-tight text-[var(--lume-text)]">{plan.price} €</span>
-        <span className="text-sm text-[var(--lume-text-secondary)]">al {plan.interval}</span>
-      </div>
-      {renderButton()}
-    </div>
   );
 }
 
@@ -326,10 +187,7 @@ function ReferralSection() {
 // ─────────────────────────────────────────────────────────────────────────────
 // State A — Trial / not-yet-paid: conversion page.
 // ─────────────────────────────────────────────────────────────────────────────
-function TrialState({ trialEndDate }: { trialEndDate: string | null }) {
-  const role = useSubscriptionStore((s) => s.role);
-  const isOperator = role === 'operator';
-
+function TrialState({ trialEndDate, justBoughtWhatsApp }: { trialEndDate: string | null; justBoughtWhatsApp: boolean }) {
   return (
     <>
       <TrialChip />
@@ -339,21 +197,9 @@ function TrialState({ trialEndDate }: { trialEndDate: string | null }) {
         </p>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <PlanCard
-          planKey="monthly"
-          isCurrentPlan={false}
-          isOperator={isOperator}
-          hasActiveSub={false}
-        />
-        <PlanCard
-          planKey="yearly"
-          recommended
-          isCurrentPlan={false}
-          isOperator={isOperator}
-          hasActiveSub={false}
-        />
-      </div>
+      <PlanPicker mode="subscribe" />
+
+      <WhatsAppCreditsSection justBought={justBoughtWhatsApp} />
 
       <InvoiceList />
 
@@ -367,7 +213,7 @@ function TrialState({ trialEndDate }: { trialEndDate: string | null }) {
 // Distinct from TrialState so canceled salons don't see a misleading
 // "X giorni rimanenti" chip when their access has actually ended.
 // ─────────────────────────────────────────────────────────────────────────────
-function ExpiredState({ wasCanceled }: { wasCanceled: boolean }) {
+function ExpiredState({ wasCanceled, justBoughtWhatsApp }: { wasCanceled: boolean; justBoughtWhatsApp: boolean }) {
   const role = useSubscriptionStore((s) => s.role);
   const isOperator = role === 'operator';
 
@@ -379,21 +225,9 @@ function ExpiredState({ wasCanceled }: { wasCanceled: boolean }) {
           : 'Scegli un piano per riprendere a usare Lume.'}
       </Callout>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <PlanCard
-          planKey="monthly"
-          isCurrentPlan={false}
-          isOperator={isOperator}
-          hasActiveSub={false}
-        />
-        <PlanCard
-          planKey="yearly"
-          recommended
-          isCurrentPlan={false}
-          isOperator={isOperator}
-          hasActiveSub={false}
-        />
-      </div>
+      {!isOperator && <PlanPicker mode="subscribe" />}
+
+      <WhatsAppCreditsSection justBought={justBoughtWhatsApp} />
 
       <InvoiceList />
 
@@ -405,15 +239,13 @@ function ExpiredState({ wasCanceled }: { wasCanceled: boolean }) {
 // ─────────────────────────────────────────────────────────────────────────────
 // State B — Active subscription: billing home.
 // ─────────────────────────────────────────────────────────────────────────────
-function ActiveState() {
+function ActiveState({ forExtraOperator, justBoughtWhatsApp }: { forExtraOperator: boolean; justBoughtWhatsApp: boolean }) {
   const role = useSubscriptionStore((s) => s.role);
   const cancelAt = useSubscriptionStore((s) => s.cancelAt);
-  const availablePlanChange = useSubscriptionStore((s) => s.availablePlanChange);
   const isOwner = role === 'owner';
 
   const [showCancel, setShowCancel] = useState(false);
   const [portalLoading, setPortalLoading] = useState(false);
-  const [upgradeLoading, setUpgradeLoading] = useState(false);
 
   const openPortal = async () => {
     setPortalLoading(true);
@@ -424,51 +256,28 @@ function ActiveState() {
     } catch { setPortalLoading(false); }
   };
 
-  const upgradeToYearly = async () => {
-    setUpgradeLoading(true);
-    try {
-      const res = await fetch('/api/stripe/portal', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ flow: 'switch-to-yearly' }),
-      });
-      const data = await res.json();
-      if (data.url) window.location.href = data.url;
-      else setUpgradeLoading(false);
-    } catch { setUpgradeLoading(false); }
-  };
-
   return (
     <>
       <ReactivateBanner />
       <SubscriptionSummaryCard />
 
+      {isOwner && !cancelAt && <PlanPicker mode="change" forExtraOperator={forExtraOperator} />}
+
+      <WhatsAppCreditsSection justBought={justBoughtWhatsApp} />
+
       <InvoiceList />
 
       {isOwner && (
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-          <div className="flex items-center gap-2">
-            {availablePlanChange === 'upgrade-yearly' && (
-              <Button
-                variant="secondary"
-                size="sm"
-                loading={upgradeLoading}
-                leadingIcon={Crown}
-                onClick={upgradeToYearly}
-              >
-                Passa al piano annuale
-              </Button>
-            )}
-            {!cancelAt && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowCancel(true)}
-              >
-                Annulla abbonamento
-              </Button>
-            )}
-          </div>
+          {!cancelAt ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowCancel(true)}
+            >
+              Annulla abbonamento
+            </Button>
+          ) : <span />}
           <Button
             variant="ghost"
             size="sm"
@@ -494,6 +303,9 @@ function ActiveState() {
 export default function SubscribePage() {
   const searchParams = useSearchParams();
   const success = searchParams.get('success') === 'true';
+  const forExtraOperator = searchParams.get('upgrade') === 'operatori';
+  const justBoughtWhatsApp = searchParams.get('whatsapp') === 'ok';
+  const subscriptionTier = useSubscriptionStore((s) => s.subscriptionTier);
   const isActive = useSubscriptionStore((s) => s.isActive);
   const isTrialing = useSubscriptionStore((s) => s.isTrialing);
   const isLoading = useSubscriptionStore((s) => s.isLoading);
@@ -575,14 +387,21 @@ export default function SubscribePage() {
         </Callout>
       )}
 
+      {forExtraOperator && isActive && subscriptionTier && (
+        <Callout tone="info" icon={Users} title={`Il piano ${TIERS[subscriptionTier].name} è al completo.`}>
+          Comprende {TIERS[subscriptionTier].operatorsLabel}. Passa al piano successivo per aggiungere un operatore:
+          paghi solo la differenza per i giorni che restano.
+        </Callout>
+      )}
+
       {subscriptionStatus === 'past_due' && <PastDueChip />}
 
       {isActive ? (
-        <ActiveState />
+        <ActiveState forExtraOperator={forExtraOperator} justBoughtWhatsApp={justBoughtWhatsApp} />
       ) : isTrialing ? (
-        <TrialState trialEndDate={trialEndDate} />
+        <TrialState trialEndDate={trialEndDate} justBoughtWhatsApp={justBoughtWhatsApp} />
       ) : (
-        <ExpiredState wasCanceled={subscriptionStatus === 'canceled'} />
+        <ExpiredState wasCanceled={subscriptionStatus === 'canceled'} justBoughtWhatsApp={justBoughtWhatsApp} />
       )}
     </div>
   );

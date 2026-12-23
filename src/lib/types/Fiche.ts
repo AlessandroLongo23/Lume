@@ -47,6 +47,12 @@ export class Fiche {
   miscela: string | null;
   tecnica: string | null;
   booking_source: FicheBookingSource;
+  /** Fiscal receipt issued (closed fiches). Null: closed before this was tracked. */
+  receipt_issued: boolean | null;
+  /** Appointment reminder: channel used ('none' = no contact), delivery status, client's confirmation. */
+  reminder_channel: string | null;
+  reminder_status: string | null;
+  client_confirmed_at: string | null;
 
   constructor(row: Tables<'fiches'>) {
     this.id = row.id;
@@ -59,6 +65,10 @@ export class Fiche {
     this.miscela = row.miscela;
     this.tecnica = row.tecnica;
     this.booking_source = row.booking_source;
+    this.receipt_issued = row.receipt_issued;
+    this.reminder_channel = row.reminder_channel;
+    this.reminder_status = row.reminder_status;
+    this.client_confirmed_at = row.client_confirmed_at;
   }
 
   hasTreatmentData(): boolean {

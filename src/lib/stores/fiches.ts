@@ -23,6 +23,7 @@ const FICHE_EDITABLE_FIELDS = [
   'tecnica',
   'paid',
   'revenue_date',
+  'receipt_issued',
 ] as const;
 type FicheEditableField = (typeof FICHE_EDITABLE_FIELDS)[number];
 
@@ -56,8 +57,15 @@ interface FichesState {
   deleteAllFiches: () => Promise<void>;
   setSelectedFiche: (fiche: Fiche | null) => void;
   /** `revenueDate` (yyyy-mm-dd) books the revenue on that day instead of the
-   *  appointment day; omit it to keep the appointment day. */
-  closeFiche: (ficheId: string, salonId: string, payments: PaymentSplit[], revenueDate?: string | null) => Promise<void>;
+   *  appointment day; omit it to keep the appointment day. `receiptIssued`
+   *  records whether the salon issued the fiscal receipt on its register. */
+  closeFiche: (
+    ficheId: string,
+    salonId: string,
+    payments: PaymentSplit[],
+    revenueDate?: string | null,
+    receiptIssued?: boolean,
+  ) => Promise<void>;
 }
 
 let olderInFlight = 0;
@@ -203,14 +211,18 @@ export const useFichesStore = create<FichesState>((set, get) => ({
 
   setSelectedFiche: (fiche) => set({ selectedFiche: fiche }),
 
-  closeFiche: async (ficheId, salonId, payments, revenueDate = null) => {
+  closeFiche: async (ficheId, salonId, payments, revenueDate = null, receiptIssued = false) => {
     const previousStatus = useFichesStore.getState().fiches.find((f) => f.id === ficheId)?.status;
 
     // Step 1: mark fiche as completed via the audit-aware RPC so the
     // created → completed transition lands in fiche_edits. updateFiche
     // also handles the optimistic local-state update and pendingMutationIds.
     try {
-      await useFichesStore.getState().updateFiche(ficheId, { status: FicheStatus.COMPLETED, revenue_date: revenueDate });
+      await useFichesStore.getState().updateFiche(ficheId, {
+        status: FicheStatus.COMPLETED,
+        revenue_date: revenueDate,
+        receipt_issued: receiptIssued,
+      });
     } catch {
       throw new Error('Impossibile aggiornare lo stato della fiche.');
     }
@@ -229,7 +241,7 @@ export const useFichesStore = create<FichesState>((set, get) => ({
       // completed → previousStatus). Best-effort: ignore failure here.
       if (previousStatus) {
         try {
-          await useFichesStore.getState().updateFiche(ficheId, { status: previousStatus, revenue_date: null });
+          await useFichesStore.getState().updateFiche(ficheId, { status: previousStatus, revenue_date: null, receipt_issued: null });
         } catch {
           // Surface to the original throw below; nothing else to do.
         }

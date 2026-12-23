@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
+import { createClient as createServerClient } from '@/lib/supabase/server';
+import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
+import { isSalonStaff } from '@/lib/auth/roles';
+import { salonSender } from '@/lib/email/sender';
+import { romeDate, romeTime } from '@/lib/utils/rome-time';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -12,17 +17,17 @@ function escapeHtml(s: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function fmtDateIt(iso: string): string {
-  return new Date(iso).toLocaleDateString('it-IT', {
-    day: '2-digit', month: 'long', year: 'numeric',
-  });
-}
-function fmtTimeIt(iso: string): string {
-  return new Date(iso).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-}
+const fmtDateIt = (iso: string) => romeDate(new Date(iso));
+const fmtTimeIt = (iso: string) => romeTime(new Date(iso));
 
 export async function POST(request: NextRequest) {
   try {
+    const supabase = await createServerClient();
+    const caller = await getCallerProfile(supabase);
+    if (!caller || !isSalonStaff(caller.role)) {
+      return NextResponse.json({ success: false, error: 'Non autorizzato' }, { status: 403 });
+    }
+
     const body = (await request.json()) as {
       to: string;
       firstName?: string;
@@ -74,7 +79,7 @@ export async function POST(request: NextRequest) {
     const subject = `Nuovo orario per il tuo appuntamento da ${salonName}`;
 
     const { error } = await resend.emails.send({
-      from: 'Lume <onboarding@resend.dev>',
+      from: salonSender(salonName),
       to: [to],
       subject,
       html,

@@ -26,11 +26,12 @@ import { Searchbar } from '@/lib/components/shared/ui/Searchbar';
 import { PageHeader } from '@/lib/components/shared/ui/PageHeader';
 import { TabBar, TabButton } from '@/lib/components/shared/ui/Tabs';
 import type { Fiche } from '@/lib/types/Fiche';
+import { FicheStatus } from '@/lib/types/ficheStatus';
 import { useViewsStore } from '@/lib/stores/views';
 import { useOrderedTabs } from '@/lib/hooks/useOrderedTabs';
 import { TAB_DEFAULTS, TAB_LABELS } from '@/lib/const/tab-defaults';
 
-type TabValue = 'prenotate' | 'arretrate' | 'concluse' | 'tutte';
+type TabValue = 'prenotate' | 'arretrate' | 'concluse' | 'senza_scontrino' | 'tutte';
 
 type Periodo = 'recenti' | 'anno' | 'tutto';
 const PERIODO_LABELS: Record<Periodo, string> = {
@@ -46,8 +47,14 @@ const EMPTY_TAB_TEXT: Record<TabValue, string> = {
   prenotate: 'Nessuna fiche prenotata.',
   arretrate: 'Nessuna fiche arretrata. Tutto in regola.',
   concluse: 'Nessuna fiche conclusa.',
+  senza_scontrino: 'Tutte le fiche chiuse hanno lo scontrino.',
   tutte: 'Nessuna fiche.',
 };
+
+/** Closed without the fiscal receipt marked. Fiches closed before the flag existed (null) don't count. */
+function isMissingReceipt(fiche: Fiche): boolean {
+  return fiche.status === FicheStatus.COMPLETED && fiche.receipt_issued === false;
+}
 
 export default function FichesPage() {
   const router = useRouter();
@@ -132,8 +139,9 @@ export default function FichesPage() {
   );
 
   const counts = useMemo(() => {
-    const c = { prenotate: 0, arretrate: 0, concluse: 0, tutte: fichesWithBucket.length };
-    for (const { bucket } of fichesWithBucket) {
+    const c = { prenotate: 0, arretrate: 0, concluse: 0, senza_scontrino: 0, tutte: fichesWithBucket.length };
+    for (const { fiche, bucket } of fichesWithBucket) {
+      if (isMissingReceipt(fiche)) c.senza_scontrino++;
       if (bucket === FicheBucket.PRENOTATA) c.prenotate++;
       else if (bucket === FicheBucket.ARRETRATA) c.arretrate++;
       else if (bucket === FicheBucket.CONCLUSA) c.concluse++;
@@ -146,6 +154,7 @@ export default function FichesPage() {
     if (activeTab === 'prenotate') data = data.filter((d) => d.bucket === FicheBucket.PRENOTATA);
     else if (activeTab === 'arretrate') data = data.filter((d) => d.bucket === FicheBucket.ARRETRATA);
     else if (activeTab === 'concluse') data = data.filter((d) => d.bucket === FicheBucket.CONCLUSA);
+    else if (activeTab === 'senza_scontrino') data = data.filter((d) => isMissingReceipt(d.fiche));
     if (globalFilter.trim()) {
       const q = globalFilter.toLowerCase();
       data = data.filter(({ fiche, bucket }) => {

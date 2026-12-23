@@ -4,7 +4,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
 import { it as itLocale } from 'date-fns/locale';
-import { GripVertical, Info, Globe, Check } from 'lucide-react';
+import { GripVertical, Info, Globe, Check, CheckCheck, Bell, BellOff } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { DURATION, EASE_OUT, SPRING_POP } from '@/lib/const/motion';
 import { useServicesStore } from '@/lib/stores/services';
@@ -329,6 +329,7 @@ export function FicheBlock({
                       </span>
                     </Tooltip>
                   )}
+                  {!isCompleted && <ReminderIcon fiche={fiche} />}
                   {fiche.booking_source === 'online' && (
                     <Tooltip label="Prenotazione online" side="top">
                       <span className="inline-flex shrink-0 text-[var(--lume-text-secondary)]">
@@ -572,4 +573,38 @@ function ClientSchedaIcon({ client, onOpen }: { client: NonNullable<ReturnType<F
       content={popoverContent}
     />
   );
+}
+
+/** Reminder state on an open appointment: confirmed by the client, sent, or failed. */
+function ReminderIcon({ fiche }: { fiche: Fiche }) {
+  if (fiche.client_confirmed_at) {
+    return (
+      <Tooltip label="Confermato dal cliente" side="top">
+        <span className="inline-flex shrink-0 text-success-strong">
+          <CheckCheck className="size-3" strokeWidth={2.5} aria-label="Confermato dal cliente" />
+        </span>
+      </Tooltip>
+    );
+  }
+  if (fiche.reminder_status === 'failed') {
+    return (
+      <Tooltip label="Promemoria non inviato" side="top">
+        <span className="inline-flex shrink-0 text-warning-strong">
+          <BellOff className="size-3" aria-label="Promemoria non inviato" />
+        </span>
+      </Tooltip>
+    );
+  }
+  if (fiche.reminder_channel === 'whatsapp' || fiche.reminder_channel === 'email') {
+    const via = fiche.reminder_channel === 'whatsapp' ? 'su WhatsApp' : 'per email';
+    const label = fiche.reminder_status === 'read' ? `Promemoria letto (${via})` : `Promemoria inviato ${via}`;
+    return (
+      <Tooltip label={label} side="top">
+        <span className="inline-flex shrink-0 text-[var(--lume-text-secondary)]">
+          <Bell className="size-3" aria-label={label} />
+        </span>
+      </Tooltip>
+    );
+  }
+  return null;
 }

@@ -1,5 +1,6 @@
 import { PageHeader } from '@/lib/components/shared/ui/PageHeader';
-import { PLANS } from '@/lib/stripe/config';
+import { LEGACY_PRICE_CENTS } from '@/lib/stripe/config';
+import { TIERS, isPlanTier } from '@/lib/stripe/tiers';
 import { DashboardPage, type DashboardData } from './DashboardPage';
 import { createAdminClient } from '@/lib/supabase/admin';
 
@@ -11,6 +12,7 @@ type SalonRow = {
   logo_url:             string | null;
   subscription_status:  string;
   subscription_plan:    string | null;
+  subscription_tier:    string | null;
   trial_ends_at:        string;
   subscription_ends_at: string | null;
   created_at:           string;
@@ -34,7 +36,7 @@ export default async function Page() {
   const [salonsRes, ficheServicesRes] = await Promise.all([
     supabase
       .from('salons')
-      .select('id, name, logo_url, subscription_status, subscription_plan, trial_ends_at, subscription_ends_at, created_at, is_test')
+      .select('id, name, logo_url, subscription_status, subscription_plan, subscription_tier, trial_ends_at, subscription_ends_at, created_at, is_test')
       .returns<SalonRow[]>(),
     supabase
       .from('fiche_services')
@@ -81,8 +83,9 @@ function computeDashboard(
   // ── MRR (cents) — monthly = raw, yearly = raw/12 ─────────────────────
   const mrrOf = (pool: SalonRow[]) =>
     pool.reduce((sum, s) => {
-      if (s.subscription_plan === 'monthly') return sum + PLANS.monthly.priceRaw;
-      if (s.subscription_plan === 'yearly')  return sum + Math.round(PLANS.yearly.priceRaw / 12);
+      const tier = isPlanTier(s.subscription_tier) ? TIERS[s.subscription_tier] : null;
+      if (s.subscription_plan === 'monthly') return sum + (tier?.monthlyCents ?? LEGACY_PRICE_CENTS.monthly);
+      if (s.subscription_plan === 'yearly')  return sum + Math.round((tier?.yearlyCents ?? LEGACY_PRICE_CENTS.yearly) / 12);
       return sum;
     }, 0);
 
