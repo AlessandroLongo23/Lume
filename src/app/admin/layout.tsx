@@ -24,6 +24,7 @@ import { TopBar } from '@/lib/components/shell/TopBar';
 import { SidebarUserCard, type UserCardMenuItem } from '@/lib/components/shell/SidebarUserCard';
 import { CommandMenu, useCommandMenuController } from '@/lib/components/shell/CommandMenu';
 import type { CommandAction } from '@/lib/components/shell/commandMenu/types';
+import { clearRecents } from '@/lib/components/shell/commandMenu/recents';
 import { CommandMenuTrigger } from '@/lib/components/shell/CommandMenuTrigger';
 import { NotificationBell } from '@/lib/components/shell/NotificationBell';
 import { bugReportLabel, sidebarToggleLabel } from '@/lib/components/shell/keyboardShortcuts';
@@ -102,6 +103,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT') {
+        clearRecents();
         messagePopup.getState().show(
           'Per proteggere i tuoi dati, la sessione è scaduta. Effettua di nuovo l\'accesso.',
           'info',
@@ -193,6 +195,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         try {
           await fetch('/auth/logout', { method: 'POST' });
         } finally {
+          clearRecents();
           window.location.href = '/';
         }
       },

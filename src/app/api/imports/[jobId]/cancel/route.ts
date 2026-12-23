@@ -2,11 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
 import { isSalonStaff } from '@/lib/auth/roles';
+import { OPEN_JOB_STATUSES } from '@/lib/imports/core/importRun';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 /**
- * POST /api/imports/[jobId]/cancel — user abandons the import.
- * Marks the job cancelled and removes the uploaded file from Storage.
+ * POST /api/imports/[jobId]/cancel: the user abandons the import.
+ * Marks the job cancelled and removes the uploaded file from Storage. A run in
+ * progress sees the new status at its next write and stops there; the rows it
+ * already added stay.
  */
 export async function POST(
   _request: NextRequest,
@@ -25,7 +28,7 @@ export async function POST(
 
     const { data: job } = await admin
       .from('import_jobs')
-      .select('id, salon_id, status, storage_path')
+      .select('id, salon_id, storage_path')
       .eq('id', jobId)
       .single();
 
@@ -33,17 +36,27 @@ export async function POST(
     if (job.salon_id !== profile.salon_id) {
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
-    if (job.status === 'completed' || job.status === 'committing') {
-      return NextResponse.json({ success: false, error: `Impossibile annullare un job in stato '${job.status}'` }, { status: 409 });
-    }
-
-    if (job.storage_path && job.storage_path !== 'pending') {
-      await admin.storage.from('imports').remove([job.storage_path]);
-    }
-    await admin
+    // Conditional, so an import that finishes in the meantime stays finished.
+    const { data: cancelled, error: cancelError } = await admin
       .from('import_jobs')
       .update({ status: 'cancelled', completed_at: new Date().toISOString() })
-      .eq('id', jobId);
+      .eq('id', jobId)
+      .not('status', 'in', '(completed,partial_failure)')
+      .select('id');
+    if (cancelError) throw new Error(cancelError.message);
+    if (cancelled.length === 0) {
+      return NextResponse.json({ success: false, error: "L'importazione è già terminata" }, { status: 409 });
+    }
+
+    // The sheets of one workbook share the uploaded file: keep it while another needs it.
+    if (job.storage_path !== 'pending') {
+      const { count, error: siblingsError } = await admin
+        .from('import_jobs')
+        .select('id', { count: 'exact', head: true })
+        .eq('storage_path', job.storage_path)
+        .in('status', [...OPEN_JOB_STATUSES, 'needs_concierge']);
+      if (!siblingsError && count === 0) await admin.storage.from('imports').remove([job.storage_path]);
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

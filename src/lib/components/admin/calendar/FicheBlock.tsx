@@ -24,6 +24,7 @@ import type { Fiche } from '@/lib/types/Fiche';
 import { withPatch } from '@/lib/types/withPatch';
 import { FicheStatus } from '@/lib/types/ficheStatus';
 import type { FicheService } from '@/lib/types/FicheService';
+import { useLastTreatment } from '@/lib/hooks/useLastTreatment';
 
 interface FicheBlockProps {
   fiche: Fiche;
@@ -528,17 +529,17 @@ function ResizeTab({
   );
 }
 
-function ClientSchedaIcon({ client, onOpen }: { client: NonNullable<ReturnType<Fiche['getClient']>>; onOpen: () => void }) {
-  const last = client.getLastTreatment();
-  const lastLabel = last
-    ? format(new Date(last.datetime), 'd MMM yyyy', { locale: itLocale })
-    : null;
+/** Mounted while the card is open, so the calendar reads nothing until then. */
+function LastTreatmentCard({ client }: { client: NonNullable<ReturnType<Fiche['getClient']>> }) {
+  const last = useLastTreatment(client.id);
 
-  const popoverContent = (
+  return (
     <div className="text-xs space-y-1.5">
       {last ? (
         <>
-          <p className="font-medium text-[var(--lume-text)]">Ultimo trattamento · {lastLabel}</p>
+          <p className="font-medium text-[var(--lume-text)]">
+            Ultimo trattamento · {format(new Date(last.datetime), 'd MMM yyyy', { locale: itLocale })}
+          </p>
           <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
             <span className="text-[var(--lume-text-secondary)]">Miscela</span>
             <span className="text-[var(--lume-text)]">{last.miscela?.trim() || '—'}</span>
@@ -552,14 +553,18 @@ function ClientSchedaIcon({ client, onOpen }: { client: NonNullable<ReturnType<F
           )}
         </>
       ) : (
-        <p className="text-[var(--lume-text-secondary)]">Nessun trattamento registrato</p>
+        <p className="text-[var(--lume-text-secondary)]">
+          {last === undefined ? 'Caricamento…' : 'Nessun trattamento registrato'}
+        </p>
       )}
       <p className="text-2xs text-[var(--lume-text-muted)] pt-1 border-t border-line">
         Clicca sull’icona per aprire la scheda di {client.getFullName()}
       </p>
     </div>
   );
+}
 
+function ClientSchedaIcon({ client, onOpen }: { client: NonNullable<ReturnType<Fiche['getClient']>>; onOpen: () => void }) {
   return (
     <HoverPopover
       onTriggerClick={onOpen}
@@ -570,7 +575,7 @@ function ClientSchedaIcon({ client, onOpen }: { client: NonNullable<ReturnType<F
           <span className="sr-only">Apri la scheda cliente</span>
         </>
       }
-      content={popoverContent}
+      content={<LastTreatmentCard client={client} />}
     />
   );
 }

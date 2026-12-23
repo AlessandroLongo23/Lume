@@ -2,8 +2,11 @@ import { NextRequest, NextResponse, after } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
 import { isOwner } from '@/lib/auth/roles';
+import { claimOnboarding } from '@/lib/imports/core/importRun';
 import { runOnboarding } from '@/lib/imports/onboarding/runOnboarding';
 import { createAdminClient } from '@/lib/supabase/admin';
+
+export const maxDuration = 300;
 
 /**
  * POST /api/onboarding/imports/:id/confirm  { autoCommitOnly?: boolean }
@@ -34,7 +37,7 @@ export async function POST(
     const admin = createAdminClient();
     const { data: parent } = await admin
       .from('onboarding_imports')
-      .select('id, salon_id, status')
+      .select('id, salon_id')
       .eq('id', id)
       .maybeSingle();
     if (!parent) {
@@ -44,12 +47,11 @@ export async function POST(
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
 
-    await admin
-      .from('onboarding_imports')
-      .update({ status: 'committing' })
-      .eq('id', id);
-
-    after(runOnboarding(id, profile.salon_id));
+    const startedAt = await claimOnboarding(admin, id);
+    if (!startedAt) {
+      return NextResponse.json({ success: false, error: "L'importazione è già in corso o è terminata" }, { status: 409 });
+    }
+    after(() => runOnboarding(id, profile.salon_id, startedAt));
 
     return NextResponse.json({ success: true });
   } catch (error) {

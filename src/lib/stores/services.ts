@@ -89,6 +89,7 @@ export const useServicesStore = create<ServicesState>((set) => ({
     });
     const result = await response.json();
     if (!result.success) throw new Error(result.error);
+    set((s) => ({ services: s.services.filter((row) => row.id !== id) }));
   },
 
   deleteAllServices: async () => {

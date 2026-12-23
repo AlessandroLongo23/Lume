@@ -30,6 +30,12 @@ type Target = {
   stem: string;
   /** Current URLs, removed from storage after a successful replace or remove. */
   previous: (string | null)[];
+  /**
+   * Whether a stored file belongs to this photo. The URLs come from columns
+   * that salon staff can write, so a file is deleted only when its path says
+   * it was uploaded for this row (or, for a portrait, by this person).
+   */
+  owns: (object: { bucket: string; path: string }) => boolean;
   /** Writes the new URL (or null) to every row that holds this photo. */
   write: (url: string | null) => Promise<{ error: unknown }>;
   /** Activity entries to record after a successful write. */
@@ -61,6 +67,8 @@ async function resolveTarget(
       folder: table,
       stem: row.id,
       previous: [row.imageUrl],
+      owns: ({ bucket, path }) =>
+        bucket === MEDIA_BUCKET && path.startsWith(`${caller.salon_id}/${table}/${row.id}-`),
       write: async (url) =>
         admin.from(table).update({ imageUrl: url }).eq('id', row.id).eq('salon_id', caller.salon_id),
       log: [{ entityType: table, entityId: row.id, field: 'imageUrl', old: row.imageUrl }],
@@ -79,6 +87,7 @@ async function resolveTarget(
       folder: 'cover',
       stem: 'cover',
       previous: [salon.cover_url],
+      owns: ({ bucket, path }) => bucket === MEDIA_BUCKET && path.startsWith(`${salon.id}/cover/cover-`),
       write: async (url) => admin.from('salons').update({ cover_url: url }).eq('id', salon.id),
       log: [{ entityType: 'salons', entityId: salon.id, field: 'cover_url', old: salon.cover_url }],
     };
@@ -120,6 +129,14 @@ async function resolveTarget(
     folder: 'avatars',
     stem: userId ?? operatorId!,
     previous: [profileAvatar, ...operators.map((o) => o.avatar_url)],
+    owns: ({ bucket, path }) => {
+      if (bucket !== MEDIA_BUCKET) return userId !== null && path.startsWith(`${userId}/`);
+      const [salonId, folder, file] = path.split('/');
+      const stems = [userId, operatorId, ...operators.map((o) => o.id)];
+      return folder === 'avatars'
+        && (salonId === caller.salon_id || operators.some((o) => o.salon_id === salonId))
+        && stems.some((stem) => stem !== null && file.startsWith(`${stem}-`));
+    },
     write: async (url) => {
       if (userId) {
         const { error } = await admin.from('profiles').update({ avatar_url: url }).eq('id', userId);
@@ -136,12 +153,12 @@ async function resolveTarget(
   };
 }
 
-async function removeOld(admin: Admin, previous: (string | null)[], keep: string | null) {
+async function removeOld(admin: Admin, target: Target, keep: string | null) {
   const byBucket = new Map<string, Set<string>>();
-  for (const url of previous) {
+  for (const url of target.previous) {
     if (!url || url === keep) continue;
     const obj = storageObjectFromUrl(url);
-    if (!obj) continue;
+    if (!obj || !target.owns(obj)) continue;
     if (!byBucket.has(obj.bucket)) byBucket.set(obj.bucket, new Set());
     byBucket.get(obj.bucket)!.add(obj.path);
   }
@@ -217,7 +234,7 @@ export async function POST(req: NextRequest) {
     return json({ error: 'Errore durante il salvataggio' }, 500);
   }
 
-  await removeOld(admin, target.previous, url);
+  await removeOld(admin, target, url);
   await record(caller, target, url);
   return json({ success: true, url });
 }
@@ -240,7 +257,7 @@ export async function DELETE(req: NextRequest) {
     return json({ error: 'Errore durante il salvataggio' }, 500);
   }
 
-  await removeOld(admin, target.previous, null);
+  await removeOld(admin, target, null);
   await record(caller, target, null);
   return json({ success: true });
 }

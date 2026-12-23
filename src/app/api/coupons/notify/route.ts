@@ -4,6 +4,8 @@ import { createClient as createServerClient } from '@/lib/supabase/server';
 import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
 import { isSalonStaff } from '@/lib/auth/roles';
 import { salonSender } from '@/lib/email/sender';
+import { loadSenderSalon } from '@/lib/server/loadSenderSalon';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { romeDate } from '@/lib/utils/rome-time';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -25,21 +27,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Non autorizzato' }, { status: 403 });
     }
 
-    const { to, firstName, kind, validUntil, salonName, message } = await request.json() as {
+    const { to, firstName, kind, validUntil, message } = await request.json() as {
       to: string;
       firstName?: string;
       kind: 'gift' | 'gift_card';
       validUntil: string;
-      salonName: string;
       message: string;
     };
 
-    if (!to || !message || !salonName || !validUntil) {
+    if (!to || !message || !validUntil) {
       return NextResponse.json({ success: false, error: 'Campi obbligatori mancanti' }, { status: 400 });
     }
+    const salon = await loadSenderSalon(createAdminClient(), caller.salon_id);
 
     const safeFirstName = escapeHtml(firstName ?? '');
-    const safeSalon = escapeHtml(salonName);
+    const safeSalon = escapeHtml(salon.name);
     const safeMessage = escapeHtml(message).replace(/\n/g, '<br/>');
     const safeUntil = romeDate(new Date(validUntil));
 
@@ -63,11 +65,11 @@ export async function POST(request: NextRequest) {
     `;
 
     const subject = kind === 'gift_card'
-      ? `Hai ricevuto una gift card da ${salonName}`
-      : `Hai ricevuto un coupon da ${salonName}`;
+      ? `Hai ricevuto una gift card da ${salon.name}`
+      : `Hai ricevuto un coupon da ${salon.name}`;
 
     const { error } = await resend.emails.send({
-      from: salonSender(salonName),
+      ...salonSender(salon),
       to: [to],
       subject,
       html,

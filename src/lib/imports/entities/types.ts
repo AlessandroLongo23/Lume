@@ -106,13 +106,14 @@ export interface TransformedRow<TRow> {
 
 export type RowResult<TRow = Record<string, unknown>> = TransformedRow<TRow> | FailedRow;
 
+/** Two values are the same key when they match without case and extra spaces. */
 export interface DedupKeyConfig {
   /** Property on the transformed row to read */
   rowField: string;
   /** Column on the target table to compare against */
   column: string;
-  /** Optional normalization before comparing */
-  normalize?: 'lower' | 'lower-trim';
+  /** Compare digits only: staff save '333 123 4567', files hold '3331234567'. */
+  digitsOnly?: true;
 }
 
 export interface FkColumnConfig<TRow = Record<string, unknown>> {

@@ -76,7 +76,7 @@ export const suppliersConfig: EntityImportConfig<SupplierRow> = {
   },
   llmDomainHint: 'salon product suppliers (distributors, wholesalers)',
   transformRow,
-  dedupKeys: [{ rowField: 'name', column: 'name', normalize: 'lower-trim' }],
+  dedupKeys: [{ rowField: 'name', column: 'name' }],
   buildInsertPayload: (row, { salonId }) => ({
     salon_id: salonId,
     name: row.name,

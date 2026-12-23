@@ -134,7 +134,7 @@ export function ClaimInviteClient({
           </>
         }
       >
-        <Button variant="primary" leadingIcon={LogIn} className="w-full" onClick={() => router.push('/login')}>
+        <Button variant="primary" leadingIcon={LogIn} className="w-full" onClick={() => router.push(`/login?next=${encodeURIComponent(`/account/inviti/${token}`)}`)}>
           Accedi a Lume
         </Button>
       </AuthCard>

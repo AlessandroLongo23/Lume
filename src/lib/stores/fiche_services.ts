@@ -2,9 +2,8 @@ import { create } from 'zustand';
 import { supabase } from '@/lib/supabase/client';
 import { fetchAllPages } from '@/lib/supabase/paginate';
 import { FicheService } from '@/lib/types/FicheService';
+import { FicheStatus } from '@/lib/types/ficheStatus';
 import { withPatch } from '@/lib/types/withPatch';
-import type { TablesInsert, TablesUpdate } from '@/lib/supabase/types';
-import { useWorkspaceStore } from '@/lib/stores/workspace';
 import { useFichesStore } from '@/lib/stores/fiches';
 import { initialLoadedFrom } from '@/lib/stores/ficheWindowStart';
 
@@ -27,9 +26,6 @@ interface FicheServicesState {
   fetchFicheServices: () => Promise<void>;
   /** Loads the lines between `from` and `loadedFrom` if not loaded yet. */
   ensureLoadedFrom: (from: Date) => Promise<void>;
-  addFicheService: (ficheService: Omit<TablesInsert<'fiche_services'>, 'salon_id'>) => Promise<FicheService>;
-  updateFicheService: (id: string, updated: TablesUpdate<'fiche_services'>) => Promise<FicheService>;
-  deleteFicheService: (id: string) => Promise<void>;
   /**
    * Optimistically apply a planned set of segment updates and persist them.
    * Used for drag-to-move and resize. On any failure, the snapshot is restored.
@@ -59,6 +55,19 @@ export const useFicheServicesStore = create<FicheServicesState>((set, get) => ({
   fetchFicheServices: async () => {
     set((s) => ({ ...s, isLoading: true }));
     const since = get().loadedFrom;
+    // Package sessions count over the whole life of an abbonamento, so their
+    // lines are loaded in full, older than the window included.
+    const packageLines = fetchAllPages(
+      (from, to) =>
+        supabase
+          .from('fiche_services')
+          .select('*, fiches!fiche_services_fiche_id_fkey!inner(status)')
+          .not('abbonamento_id', 'is', null)
+          .neq('fiches.status', FicheStatus.CANCELLED)
+          .lt('start_time', since.toISOString())
+          .order('id', { ascending: true })
+          .range(from, to),
+    );
     const { data, error } = await fetchAllPages(
       (from, to) =>
         supabase
@@ -66,16 +75,22 @@ export const useFicheServicesStore = create<FicheServicesState>((set, get) => ({
           .select('*')
           .gte('start_time', since.toISOString())
           .order('start_time', { ascending: true })
+          .order('id', { ascending: true })
           .range(from, to),
     );
-    if (error) {
-      set({ isLoading: false, error });
+    const older = await packageLines;
+    if (error || older.error) {
+      set({ isLoading: false, error: error ?? older.error });
       return;
     }
-    const fresh = data.map((fs) => new FicheService(fs));
+    const fresh = [...older.data, ...data].map((fs) => new FicheService(fs));
+    const freshIds = new Set(fresh.map((fs) => fs.id));
     // keep what an on-demand load brought in before `since`
     set((s) => ({
-      fiche_services: [...s.fiche_services.filter((fs) => new Date(fs.start_time) < since), ...fresh],
+      fiche_services: [
+        ...s.fiche_services.filter((fs) => new Date(fs.start_time) < since && !freshIds.has(fs.id)),
+        ...fresh,
+      ],
       isLoading: false,
       error: null,
     }));
@@ -92,6 +107,7 @@ export const useFicheServicesStore = create<FicheServicesState>((set, get) => ({
           .gte('start_time', from.toISOString())
           .lt('start_time', until.toISOString())
           .order('start_time', { ascending: true })
+          .order('id', { ascending: true })
           .range(a, b),
     );
     if (error) {
@@ -106,39 +122,6 @@ export const useFicheServicesStore = create<FicheServicesState>((set, get) => ({
       );
       return { fiche_services: merged, loadedFrom: from < s.loadedFrom ? from : s.loadedFrom };
     });
-  },
-
-  addFicheService: async (ficheService) => {
-    const activeSalonId = useWorkspaceStore.getState().activeSalonId;
-    if (!activeSalonId) throw new Error('Nessun salone attivo selezionato.');
-    const { data, error } = await supabase
-      .from('fiche_services')
-      .insert([{ ...ficheService, salon_id: activeSalonId }])
-      .select()
-      .single();
-    if (error) throw new Error('Impossibile aggiungere il servizio alla fiche.');
-    const newFicheService = new FicheService(data);
-    set((s) => ({ fiche_services: [...s.fiche_services, newFicheService] }));
-    return newFicheService;
-  },
-
-  updateFicheService: async (id, updated) => {
-    const { data, error } = await supabase
-      .from('fiche_services')
-      .update(updated)
-      .eq('id', id)
-      .select()
-      .single();
-    if (error) throw new Error('Impossibile aggiornare il servizio della fiche.');
-    const updatedFs = new FicheService(data);
-    set((s) => ({ fiche_services: s.fiche_services.map((fs) => (fs.id === id ? updatedFs : fs)) }));
-    return updatedFs;
-  },
-
-  deleteFicheService: async (id) => {
-    const { error } = await supabase.from('fiche_services').delete().eq('id', id);
-    if (error) throw new Error('Impossibile eliminare il servizio dalla fiche.');
-    set((s) => ({ fiche_services: s.fiche_services.filter((fs) => fs.id !== id) }));
   },
 
   applyPlannedSegments: async (segments) => {

@@ -9,4 +9,5 @@ export const FICHE_BUCKET_TONE: Record<FicheBucket, StatusTone> = {
   [FicheBucket.PRENOTATA]: 'info',
   [FicheBucket.ARRETRATA]: 'warning',
   [FicheBucket.CONCLUSA]: 'success',
+  [FicheBucket.ANNULLATA]: 'neutral',
 };

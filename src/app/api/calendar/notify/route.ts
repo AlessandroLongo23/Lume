@@ -4,6 +4,8 @@ import { createClient as createServerClient } from '@/lib/supabase/server';
 import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
 import { isSalonStaff } from '@/lib/auth/roles';
 import { salonSender } from '@/lib/email/sender';
+import { loadSenderSalon } from '@/lib/server/loadSenderSalon';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { romeDate, romeTime } from '@/lib/utils/rome-time';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -34,17 +36,17 @@ export async function POST(request: NextRequest) {
       oldStart: string;
       newStart: string;
       newEnd: string;
-      salonName: string;
       message: string;
     };
-    const { to, firstName, oldStart, newStart, newEnd, salonName, message } = body;
+    const { to, firstName, oldStart, newStart, newEnd, message } = body;
 
-    if (!to || !message || !salonName || !newStart || !newEnd || !oldStart) {
+    if (!to || !message || !newStart || !newEnd || !oldStart) {
       return NextResponse.json({ success: false, error: 'Campi obbligatori mancanti' }, { status: 400 });
     }
+    const salon = await loadSenderSalon(createAdminClient(), caller.salon_id);
 
     const safeFirst = escapeHtml(firstName ?? '');
-    const safeSalon = escapeHtml(salonName);
+    const safeSalon = escapeHtml(salon.name);
     const safeMessage = escapeHtml(message).replace(/\n/g, '<br/>');
     const newDateLabel = fmtDateIt(newStart);
     const newTimeLabel = `${fmtTimeIt(newStart)}–${fmtTimeIt(newEnd)}`;
@@ -76,10 +78,10 @@ export async function POST(request: NextRequest) {
       </body>
     `;
 
-    const subject = `Nuovo orario per il tuo appuntamento da ${salonName}`;
+    const subject = `Nuovo orario per il tuo appuntamento da ${salon.name}`;
 
     const { error } = await resend.emails.send({
-      from: salonSender(salonName),
+      ...salonSender(salon),
       to: [to],
       subject,
       html,

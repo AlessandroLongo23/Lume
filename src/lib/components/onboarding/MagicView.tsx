@@ -71,8 +71,8 @@ const PHASE_COPY: Record<OnboardingState['status'], PhaseCopy> = {
  * The moment that sells the product. While the orchestrator works, the
  * operator sees a phase-aware headline, a per-file feed that names every
  * file by its real status, and two escape hatches: cancel without ceremony
- * (POST /skip — in-flight Inngest waves complete naturally and rows already
- * landed stay landed), or continue to the calendar while the import finishes
+ * (POST /skip: the run stops at the next file or batch, and the rows already
+ * added stay), or continue to the calendar while the import finishes
  * in the background (POST /finalize, OnboardingProgressBanner takes over).
  */
 export function MagicView({

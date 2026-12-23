@@ -3,6 +3,7 @@ import { LEGACY_PRICE_CENTS } from '@/lib/stripe/config';
 import { TIERS, isPlanTier } from '@/lib/stripe/tiers';
 import { DashboardPage, type DashboardData } from './DashboardPage';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { fetchAllPages } from '@/lib/supabase/paginate';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,15 +39,18 @@ export default async function Page() {
       .from('salons')
       .select('id, name, logo_url, subscription_status, subscription_plan, subscription_tier, trial_ends_at, subscription_ends_at, created_at, is_test')
       .returns<SalonRow[]>(),
-    supabase
-      .from('fiche_services')
-      .select('salon_id, final_price, start_time')
-      .gte('start_time', day60Ago.toISOString())
-      .limit(100000)
-      .returns<FicheServiceRow[]>(),
+    // Paged: Supabase returns at most 1000 rows per request.
+    fetchAllPages<FicheServiceRow>((from, to) =>
+      supabase
+        .from('fiche_services')
+        .select('salon_id, final_price, start_time')
+        .gte('start_time', day60Ago.toISOString())
+        .order('id')
+        .range(from, to),
+    ),
   ]);
 
-  const data = computeDashboard(salonsRes.data ?? [], ficheServicesRes.data ?? [], now);
+  const data = computeDashboard(salonsRes.data ?? [], ficheServicesRes.data, now);
 
   return (
     <div className="flex flex-col gap-6">
@@ -156,7 +160,7 @@ function computeDashboard(
         name:    s?.name ?? 'Sconosciuto',
         logoUrl: s?.logo_url ?? null,
         status:  s?.subscription_status ?? 'unknown',
-        revenue,
+        revenueCents: Math.round(revenue * 100),
       };
     });
 
@@ -194,7 +198,7 @@ function computeDashboard(
     payingTrendPct,
     signups30,
     signupsTrendPct,
-    gmvCents: gmv30,
+    gmvCents: Math.round(gmv30 * 100),
     gmvTrendPct,
     totalSalons: realSalons.length,
     statusCounts,

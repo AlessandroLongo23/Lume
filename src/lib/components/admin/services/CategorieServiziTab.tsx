@@ -26,12 +26,12 @@ import { useServiceCategoriesStore } from '@/lib/stores/service_categories';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
 import { Button } from '@/lib/components/shared/ui/Button';
 import { Searchbar } from '@/lib/components/shared/ui/Searchbar';
+import { SERVICE_CATEGORY_EXPORT_COLUMNS } from './serviceExportColumns';
 import { AddServiceCategoryModal } from './AddServiceCategoryModal';
 import { DeleteCategoryModal } from './DeleteCategoryModal';
 import { Pagination } from '@/lib/components/admin/table/Pagination';
 import { ColumnPicker } from '@/lib/components/admin/table/ColumnPicker';
 import { ExportMenu } from '@/lib/components/shared/ui/ExportMenu';
-import type { ExportColumn } from '@/lib/utils/tableExport';
 import { useTableColumnPrefs } from '@/lib/hooks/useTableColumnPrefs';
 import { useFitPageSize } from '@/lib/hooks/useFitPageSize';
 import type { ServiceCategory } from '@/lib/types/ServiceCategory';
@@ -112,16 +112,6 @@ export function CategorieServiziTab({ categories: categoriesProp, showArchived =
   const { columnVisibility, columnOrder, setColumnVisibility, setColumnOrder } =
     useTableColumnPrefs('service-categories', columns);
 
-  const exportColumns: ExportColumn<ServiceCategory>[] = useMemo(
-    () => [
-      { label: 'Nome', accessor: (c) => c.name },
-      { label: 'Descrizione', accessor: (c) => c.description },
-      { label: 'Colore', accessor: (c) => c.color },
-      { label: 'Servizi', accessor: (c) => c.service_count ?? 0 },
-    ],
-    [],
-  );
-
   const table = useReactTable({
     data: filteredCategories,
     columns,
@@ -190,7 +180,7 @@ export function CategorieServiziTab({ categories: categoriesProp, showArchived =
           <div className="ml-auto flex items-center gap-2">
             <ExportMenu
               rows={filteredCategories}
-              columns={exportColumns}
+              columns={SERVICE_CATEGORY_EXPORT_COLUMNS}
               baseName={showArchived ? 'categorie-servizi-archiviate' : 'categorie-servizi'}
               pdfTitle={showArchived ? 'Categorie servizi archiviate' : 'Categorie servizi'}
             />
@@ -228,7 +218,7 @@ export function CategorieServiziTab({ categories: categoriesProp, showArchived =
               ))}
             </thead>
             <tbody>
-              {isLoading ? (
+              {isLoading && categories.length === 0 ? (
                 <tr>
                   <td colSpan={columns.length + 1} className={tableMessageClass}>
                     Caricando categorie...

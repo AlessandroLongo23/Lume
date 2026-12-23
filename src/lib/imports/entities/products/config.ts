@@ -191,7 +191,7 @@ export const productsConfig: EntityImportConfig<ProductRow> = {
   // Dedup by name within the same product category, post-FK-resolution.
   // Two products with the same name but different categories are NOT duplicates.
   dedupKeys: [
-    { rowField: 'name', column: 'name', normalize: 'lower-trim' },
+    { rowField: 'name', column: 'name' },
   ],
   buildInsertPayload: (row, { salonId }) => ({
     salon_id: salonId,

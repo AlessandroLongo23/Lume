@@ -11,8 +11,7 @@ const meta: Meta<typeof PhoneNumber> = {
     size: { control: 'radio', options: ['md', 'lg'] },
     prefixCode: { control: false },
     phoneNumber: { control: false },
-    onPrefixChange: { control: false },
-    onPhoneChange: { control: false },
+    onChange: { control: false },
   },
   parameters: {
     docs: {
@@ -32,7 +31,7 @@ export const Playground: Story = {
   render: function Render(args) {
     const [prefix, setPrefix] = useState(args.prefixCode ?? '+39');
     const [number, setNumber] = useState(args.phoneNumber ?? '');
-    return <PhoneNumber {...args} prefixCode={prefix} phoneNumber={number} onPrefixChange={setPrefix} onPhoneChange={setNumber} />;
+    return <PhoneNumber {...args} prefixCode={prefix} phoneNumber={number} onChange={(p, n) => { setPrefix(p); setNumber(n); }} />;
   },
 };
 
@@ -43,7 +42,7 @@ export const InField: Story = {
     return (
       <Field label="Telefono" hint="Per i promemoria degli appuntamenti.">
         {({ id, invalid }) => (
-          <PhoneNumber id={id} invalid={invalid} prefixCode={prefix} phoneNumber={number} onPrefixChange={setPrefix} onPhoneChange={setNumber} />
+          <PhoneNumber id={id} invalid={invalid} prefixCode={prefix} phoneNumber={number} onChange={(p, n) => { setPrefix(p); setNumber(n); }} />
         )}
       </Field>
     );
@@ -54,7 +53,7 @@ export const ForeignNumber: Story = {
   render: function Render() {
     const [prefix, setPrefix] = useState('+41');
     const [number, setNumber] = useState('79 123 45 67');
-    return <PhoneNumber prefixCode={prefix} phoneNumber={number} onPrefixChange={setPrefix} onPhoneChange={setNumber} />;
+    return <PhoneNumber prefixCode={prefix} phoneNumber={number} onChange={(p, n) => { setPrefix(p); setNumber(n); }} />;
   },
 };
 
@@ -65,7 +64,7 @@ export const WithError: Story = {
     return (
       <Field label="Telefono" required error="Numero incompleto">
         {({ id, invalid }) => (
-          <PhoneNumber id={id} invalid={invalid} prefixCode={prefix} phoneNumber={number} onPrefixChange={setPrefix} onPhoneChange={setNumber} />
+          <PhoneNumber id={id} invalid={invalid} prefixCode={prefix} phoneNumber={number} onChange={(p, n) => { setPrefix(p); setNumber(n); }} />
         )}
       </Field>
     );
@@ -76,12 +75,12 @@ export const Large: Story = {
   render: function Render() {
     const [prefix, setPrefix] = useState('+39');
     const [number, setNumber] = useState('347 765 4321');
-    return <PhoneNumber size="lg" prefixCode={prefix} phoneNumber={number} onPrefixChange={setPrefix} onPhoneChange={setNumber} />;
+    return <PhoneNumber size="lg" prefixCode={prefix} phoneNumber={number} onChange={(p, n) => { setPrefix(p); setNumber(n); }} />;
   },
 };
 
 export const Disabled: Story = {
-  args: { disabled: true, onPrefixChange: () => {}, onPhoneChange: () => {} },
+  args: { disabled: true, onChange: () => {} },
 };
 
 export const PrefixOnly: Story = {

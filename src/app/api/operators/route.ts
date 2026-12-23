@@ -1,112 +1,53 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
-import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
+import { getCallerProfile, type CallerProfile } from '@/lib/gateway/getCallerProfile';
 import { logActivity } from '@/lib/gateway/logActivity';
 import { canManageSalon } from '@/lib/auth/roles';
-import { randomBytes } from 'crypto';
-import { sendMembershipInviteEmail } from '@/lib/email/membershipInvite';
+import { issueMembershipInvite } from '@/lib/server/membershipInvite';
+import { requestOrigin } from '@/lib/utils/request-origin';
 import { createAdminClient, type AdminClient } from '@/lib/supabase/admin';
-import { isAuthUserOrphaned } from '@/lib/server/deleteSalonCascade';
+import { deleteUnusedLogins } from '@/lib/server/deleteSalonCascade';
+import { operatorHasAppointmentsMessage } from '@/lib/server/operatorHasAppointments';
 import { canAddActiveOperator, isOperatorLimitError, operatorLimitBody } from '@/lib/stripe/prices';
 
-type ExistingUserLookup = {
-  userId: string;
-  firstName: string | null;
-  lastName: string | null;
-} | null;
+const INVITE_SENT =
+  'Questa email ha già un account Lume. Abbiamo inviato un invito: potrà entrare nel tuo salone dopo averlo accettato.';
+const INVITE_NOT_SENT =
+  "Questa email ha già un account Lume, ma l'invito non è partito. Reinvialo dalla scheda dell'operatore.";
+const INVITE_RATE_LIMITED = "Troppi inviti in un'ora. Riprova più tardi.";
 
-async function findExistingUser(
-  supabaseAdmin: AdminClient,
-  email: string,
-): Promise<ExistingUserLookup> {
-  const { data: profile } = await supabaseAdmin
-    .from('profiles')
-    .select('id, first_name, last_name')
-    .eq('email', email.toLowerCase())
-    .maybeSingle<{ id: string; first_name: string | null; last_name: string | null }>();
-
-  if (profile?.id) {
-    return { userId: profile.id, firstName: profile.first_name, lastName: profile.last_name };
-  }
-
-  const { data: existingClient } = await supabaseAdmin
-    .from('clients')
-    .select('user_id')
-    .eq('email', email.toLowerCase())
-    .not('user_id', 'is', null)
-    .limit(1)
-    .maybeSingle<{ user_id: string }>();
-
-  if (existingClient?.user_id) {
-    return { userId: existingClient.user_id, firstName: null, lastName: null };
-  }
-
-  return null;
+/**
+ * The login already registered with this address, if any. Looks at the address
+ * Supabase signs in with: the copies on profiles and client cards can be out
+ * of date or mistyped.
+ */
+async function findExistingUser(supabaseAdmin: AdminClient, email: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin.rpc('find_auth_user_by_email', { p_email: email });
+  if (error) throw error;
+  return data;
 }
 
-const NEUTRAL_INVITE_RESPONSE =
-  "Se l'email è già registrata su Lume, l'operatore riceverà un invito a unirsi al tuo salone. Altrimenti, l'account è stato creato con la password indicata.";
-
-async function issueInvite(
+/** Sends the invite and says what to tell the owner. The card is already saved. */
+async function sendInvite(
   supabaseAdmin: AdminClient,
-  params: {
-    salonId: string;
-    email: string;
-    invitedBy: string;
-    inviteeFirstName: string;
-  },
-): Promise<void> {
-  await supabaseAdmin
-    .from('pending_membership_invites')
-    .update({ declined_at: new Date().toISOString() })
-    .eq('salon_id', params.salonId)
-    .eq('email', params.email.toLowerCase())
-    .is('claimed_at', null)
-    .is('declined_at', null);
-
-  const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-  const { count } = await supabaseAdmin
-    .from('pending_membership_invites')
-    .select('id', { count: 'exact', head: true })
-    .eq('salon_id', params.salonId)
-    .gte('created_at', since);
-
-  if ((count ?? 0) >= 10) {
-    throw Object.assign(new Error('rate_limited'), { status: 429 });
-  }
-
-  const token = randomBytes(32).toString('base64url');
-
-  const { error: inviteError } = await supabaseAdmin
-    .from('pending_membership_invites')
-    .insert({
-      token,
-      salon_id:    params.salonId,
-      email:       params.email.toLowerCase(),
-      target_role: 'operator',
-      invited_by:  params.invitedBy,
+  request: NextRequest,
+  caller: CallerProfile,
+  email: string,
+  firstName: string | null,
+): Promise<string> {
+  try {
+    const result = await issueMembershipInvite(supabaseAdmin, {
+      salonId:   caller.salon_id,
+      email,
+      invitedBy: caller.id,
+      firstName,
+      origin:    requestOrigin(request),
     });
-
-  if (inviteError) throw inviteError;
-
-  const [salonData, ownerData] = await Promise.all([
-    supabaseAdmin.from('salons').select('name').eq('id', params.salonId).single(),
-    supabaseAdmin.from('profiles').select('first_name, last_name').eq('id', params.invitedBy).single(),
-  ]);
-
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://app.lumeapp.it';
-  const ownerName = ownerData.data
-    ? `${ownerData.data.first_name ?? ''} ${ownerData.data.last_name ?? ''}`.trim()
-    : 'Il titolare del salone';
-
-  await sendMembershipInviteEmail({
-    toEmail:     params.email,
-    toFirstName: params.inviteeFirstName,
-    ownerName,
-    salonName:   salonData.data?.name ?? 'il salone',
-    token,
-    baseUrl,
-  });
+    return result === 'sent' ? INVITE_SENT : INVITE_RATE_LIMITED;
+  } catch (error) {
+    console.error('Membership invite failed:', error);
+    return INVITE_NOT_SENT;
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -154,65 +95,65 @@ export async function POST(request: NextRequest) {
     // Branch 1: no-auth operator. Skip auth.users + profiles entirely.
     // Branch 2/3: account requested. Detect collision (#03) before creating.
     if (wantsAccount) {
-      const existingUser = await findExistingUser(supabaseAdmin, email!);
-      if (existingUser) {
-        // Idempotency: if an operator row already exists for this user at this salon, reuse it.
-        const { data: existingOp } = await supabaseAdmin
-          .from('operators')
-          .select('*')
-          .eq('user_id', existingUser.userId)
+      const existingUserId = await findExistingUser(supabaseAdmin, email!);
+      if (existingUserId) {
+        const { data: member, error: memberError } = await supabaseAdmin
+          .from('user_salon_memberships')
+          .select('id')
+          .eq('user_id', existingUserId)
           .eq('salon_id', profile.salon_id)
           .maybeSingle();
+        if (memberError) throw memberError;
+        if (member) {
+          return NextResponse.json(
+            { success: false, error: 'Questa persona fa già parte del tuo salone.' },
+            { status: 409 },
+          );
+        }
 
-        let operatorRow: Record<string, unknown>;
-        if (existingOp) {
-          operatorRow = existingOp as Record<string, unknown>;
-        } else {
-          const { data: insertedOp, error: opError } = await supabaseAdmin
+        // The card stays without a login until the person accepts: the claim
+        // links it by email. Asking twice reuses the same card.
+        const { data: openCards, error: cardError } = await supabaseAdmin
+          .from('operators')
+          .select('*')
+          .eq('salon_id', profile.salon_id)
+          .ilike('email', email!.replace(/[\\%_]/g, '\\$&'))
+          .is('user_id', null)
+          .is('archived_at', null)
+          .order('created_at', { ascending: true })
+          .limit(1);
+        if (cardError) throw cardError;
+
+        let card = openCards[0];
+        if (!card) {
+          const { data: insertedCard, error: insertError } = await supabaseAdmin
             .from('operators')
             .insert({
-              salon_id:            profile.salon_id,
-              user_id:             existingUser.userId,
+              salon_id:             profile.salon_id,
               must_change_password: false,
-              firstName:           operator.firstName,
-              lastName:            operator.lastName,
-              email:               email!.toLowerCase(),
+              firstName:            operator.firstName,
+              lastName:             operator.lastName,
+              email:                email!.toLowerCase(),
               phonePrefix,
               phoneNumber,
             })
             .select()
             .single();
-          if (opError) throw opError;
-          operatorRow = insertedOp as Record<string, unknown>;
-        }
-
-        try {
-          await issueInvite(supabaseAdmin, {
-            salonId:          profile.salon_id,
-            email:            email!,
-            invitedBy:        profile.id,
-            inviteeFirstName: existingUser.firstName ?? operator.firstName ?? 'Operatore',
+          if (insertError) throw insertError;
+          card = insertedCard;
+          await logActivity({
+            salonId: profile.salon_id,
+            actorId: profile.id,
+            entityType: 'operators',
+            entityId: card.id,
+            action: 'create',
+            changes: card,
+            summary: `ha invitato l'operatore ${operator.firstName} ${operator.lastName}`.trim(),
           });
-        } catch (err: unknown) {
-          if (err instanceof Error && 'status' in err && (err as { status: number }).status === 429) {
-            return NextResponse.json(
-              { success: false, error: "Troppe invitazioni in un'ora. Riprova più tardi." },
-              { status: 429 },
-            );
-          }
-          console.error('issueInvite failed in POST (invite row may still exist):', err);
         }
 
-        await logActivity({
-          salonId: profile.salon_id,
-          actorId: profile.id,
-          entityType: 'operators',
-          entityId: String(operatorRow.id),
-          action: 'create',
-          changes: operatorRow,
-          summary: `ha invitato l'operatore ${operator.firstName} ${operator.lastName}`.trim(),
-        });
-        return NextResponse.json({ success: true, operator: operatorRow, invited: true, message: NEUTRAL_INVITE_RESPONSE });
+        const message = await sendInvite(supabaseAdmin, request, profile, email!, card.firstName);
+        return NextResponse.json({ success: true, operator: card, invited: true, message });
       }
 
       // Branch 3: net new email — create auth user + profile, link operator.
@@ -387,31 +328,29 @@ export async function PATCH(request: NextRequest) {
         );
       }
 
-      const existingUser = await findExistingUser(supabaseAdmin, newEmail);
-      if (existingUser) {
+      const existingUserId = await findExistingUser(supabaseAdmin, newEmail);
+      if (existingUserId) {
+        const { data: member, error: memberError } = await supabaseAdmin
+          .from('user_salon_memberships')
+          .select('id')
+          .eq('user_id', existingUserId)
+          .eq('salon_id', profile.salon_id)
+          .maybeSingle();
+        if (memberError) throw memberError;
+        if (member) {
+          return NextResponse.json(
+            { success: false, error: 'Questa persona fa già parte del tuo salone.' },
+            { status: 409 },
+          );
+        }
+
+        // Only the address for now: accepting the invite links the login.
         const { error: updateError } = await supabaseAdmin
           .from('operators')
-          .update({ user_id: existingUser.userId, email: newEmail.toLowerCase() })
+          .update({ email: newEmail.toLowerCase() })
           .eq('id', id)
           .eq('salon_id', profile.salon_id);
         if (updateError) throw updateError;
-
-        try {
-          await issueInvite(supabaseAdmin, {
-            salonId:          profile.salon_id,
-            email:            newEmail,
-            invitedBy:        profile.id,
-            inviteeFirstName: existingUser.firstName ?? existing.firstName ?? 'Operatore',
-          });
-        } catch (err: unknown) {
-          if (err instanceof Error && 'status' in err && (err as { status: number }).status === 429) {
-            return NextResponse.json(
-              { success: false, error: "Troppe invitazioni in un'ora. Riprova più tardi." },
-              { status: 429 },
-            );
-          }
-          console.error('issueInvite failed in addCredentials (invite row may still exist):', err);
-        }
 
         await logActivity({
           salonId: profile.salon_id,
@@ -419,9 +358,11 @@ export async function PATCH(request: NextRequest) {
           entityType: 'operators',
           entityId: id,
           action: 'update',
-          summary: "ha aggiunto le credenziali a un operatore",
+          summary: 'ha invitato un operatore ad accedere',
         });
-        return NextResponse.json({ success: true, invited: true, message: NEUTRAL_INVITE_RESPONSE });
+
+        const message = await sendInvite(supabaseAdmin, request, profile, newEmail, existing.firstName);
+        return NextResponse.json({ success: true, invited: true, message });
       }
 
       const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
@@ -555,67 +496,18 @@ export async function DELETE(request: NextRequest) {
       }
     }
 
-    const { error: dbError } = await supabaseAdmin
-      .from('operators')
-      .delete()
-      .eq('id', id)
-      .eq('salon_id', profile.salon_id);
-    if (dbError) throw dbError;
-
-    if (operatorData.user_id) {
-      // Drop the membership for this salon. This is unconditional — even if
-      // there's no row (e.g. legacy operator created before memberships
-      // existed), the delete is a no-op.
-      await supabaseAdmin
-        .from('user_salon_memberships')
-        .delete()
-        .eq('user_id', operatorData.user_id)
-        .eq('salon_id', profile.salon_id);
-
-      // Only delete the auth identity if this user has no remaining
-      // attachments to ANY salon. With multi-salon memberships, the user might
-      // be an owner or operator elsewhere — preserve their account.
-      // The same goes for someone who owns a salon or is a platform admin. A
-      // failed lookup also keeps the account.
-      const [otherMemberships, clientLinks, ownedSalons, adminProfile] = await Promise.all([
-        supabaseAdmin
-          .from('user_salon_memberships')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', operatorData.user_id),
-        supabaseAdmin
-          .from('clients')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', operatorData.user_id),
-        supabaseAdmin
-          .from('salons')
-          .select('id', { count: 'exact', head: true })
-          .eq('owner_id', operatorData.user_id),
-        supabaseAdmin
-          .from('profiles')
-          .select('id', { count: 'exact', head: true })
-          .eq('id', operatorData.user_id)
-          .eq('is_platform_admin', true),
-      ]);
-
-      const isUnused = [otherMemberships, clientLinks, ownedSalons, adminProfile]
-        .every(({ count, error }) => !error && count === 0);
-
-      if (isUnused) {
-        await supabaseAdmin.from('user_active_salon').delete().eq('user_id', operatorData.user_id);
-        await supabaseAdmin.from('profiles').delete().eq('id', operatorData.user_id);
-        if (await isAuthUserOrphaned(supabaseAdmin, operatorData.user_id)) {
-          await supabaseAdmin.auth.admin.deleteUser(operatorData.user_id);
-        }
-      } else {
-        // Keep the auth user but make sure their active salon isn't this
-        // (now-removed) one.
-        await supabaseAdmin
-          .from('user_active_salon')
-          .delete()
-          .eq('user_id', operatorData.user_id)
-          .eq('salon_id', profile.salon_id);
-      }
+    // Past appointments keep their lines without the operator; the card and the
+    // person's access to this salon go together.
+    const { data: deletedOperators, error: dbError } = await supabaseAdmin.rpc('delete_operators', {
+      p_salon_id: profile.salon_id,
+      p_ids: [id],
+    });
+    if (dbError) {
+      const refusal = operatorHasAppointmentsMessage(dbError);
+      if (refusal) return NextResponse.json({ success: false, error: refusal }, { status: 409 });
+      throw dbError;
     }
+    await deleteUnusedLogins(supabaseAdmin, deletedOperators.map((o) => o.user_id));
 
     {
       const name = [operatorData.firstName, operatorData.lastName].filter(Boolean).join(' ').trim();

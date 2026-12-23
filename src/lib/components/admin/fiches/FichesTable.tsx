@@ -129,12 +129,10 @@ export function FichesTable({ fiches, globalFilter, onGlobalFilterChange, emptyT
           const fServices = ficheServicesByFiche.get(row.original.id) ?? [];
           const entries = fServices
             .map((fs) => {
-              const svc = serviceMap.get(fs.service_id);
-              if (!svc) return null;
-              const color = (svc.category_id ? categoryMap.get(svc.category_id)?.color : undefined) ?? DEFAULT_CATEGORY_COLOR;
-              return { id: fs.id, name: svc.name, color };
-            })
-            .filter((e): e is { id: string; name: string; color: string } => e !== null);
+              const svc = fs.service_id ? serviceMap.get(fs.service_id) : undefined;
+              const color = (svc?.category_id ? categoryMap.get(svc.category_id)?.color : undefined) ?? DEFAULT_CATEGORY_COLOR;
+              return { id: fs.id, name: fs.name || svc?.name || 'Servizio', color };
+            });
           if (entries.length === 0) return <CellEmpty />;
           // Keep every row exactly one line tall: chips never wrap. Variable row
           // heights make useFitPageSize's "rows that fit" count oscillate and the
@@ -215,14 +213,13 @@ export function FichesTable({ fiches, globalFilter, onGlobalFilterChange, emptyT
         label: 'Servizi',
         accessor: (f) =>
           (ficheServicesByFiche.get(f.id) ?? [])
-            .map((fs) => serviceMap.get(fs.service_id)?.name)
-            .filter(Boolean)
+            .map((fs) => fs.name)
             .join(', '),
       },
       { label: 'Totale (€)', accessor: (f) => f.getTotal() },
       { label: 'Stato', accessor: (f) => FICHE_BUCKET_LABELS[getFicheBucket(f)] },
     ],
-    [clientMap, ficheServicesByFiche, serviceMap],
+    [clientMap, ficheServicesByFiche],
   );
 
   const table = useReactTable({

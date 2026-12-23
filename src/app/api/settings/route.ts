@@ -87,7 +87,7 @@ const RESERVED_SLUGS = new Set([
   // Legal (under (legal) route group)
   'privacy', 'terms', 'cookie-policy', 'dpa', 'sub-processors',
   // Public pages outside a salon's slug
-  'disdici',
+  'disdici', 'chi-siamo',
 ]);
 const ACCESS_MODES: readonly BookingAccessMode[] = ['public', 'clients_only', 'selected'];
 const APPROVAL_SCOPES: readonly BookingApprovalScope[] = ['chosen_operator', 'any_staff'];
@@ -303,14 +303,6 @@ function parseEmailNotifications(v: unknown): SalonEmailNotifications | null {
     const hours = Number(v.appointment_reminder.hours_before);
     if (!Number.isFinite(hours) || !Number.isInteger(hours) || hours < 1 || hours > 168) return null;
     out.appointment_reminder = { enabled, hours_before: hours, whatsapp: Boolean(v.appointment_reminder.whatsapp) };
-  }
-  if (v.birthday_wishes !== undefined) {
-    if (!isPlainObject(v.birthday_wishes)) return null;
-    out.birthday_wishes = { enabled: Boolean(v.birthday_wishes.enabled) };
-  }
-  if (v.fiche_by_email !== undefined) {
-    if (!isPlainObject(v.fiche_by_email)) return null;
-    out.fiche_by_email = { enabled: Boolean(v.fiche_by_email.enabled) };
   }
 
   return out;

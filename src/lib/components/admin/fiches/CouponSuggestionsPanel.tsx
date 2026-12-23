@@ -1,137 +1,50 @@
 'use client';
 
-import { useMemo } from 'react';
 import { Gift, CreditCard, Sparkles, Calendar, Ban, Check } from 'lucide-react';
-import { useCouponsStore } from '@/lib/stores/coupons';
-import { useServicesStore } from '@/lib/stores/services';
-import { useProductsStore } from '@/lib/stores/products';
-import {
-  decorateLines,
-  couponMatchesFiche,
-  eligibleSubtotal,
-  computeDiscount,
-  freeItemDiscount,
-} from '@/lib/utils/coupon-eligibility';
+import { resolveCoupons, type CouponLines } from '@/lib/utils/coupon-eligibility';
 import type { Coupon } from '@/lib/types/Coupon';
-import type { FicheServiceDraft, FicheProductDraft } from '@/lib/types/FicheDraft';
 import { ListBox, ListRow } from '@/lib/components/shared/ui/list/ListBox';
 import { Callout } from '@/lib/components/shared/ui/Callout';
 
-export interface SelectedCoupon {
-  coupon: Coupon;
-  amount: number; // computed € to deduct from the bill
-}
-
 interface CouponSuggestionsPanelProps {
-  clientId: string;
-  services: FicheServiceDraft[];
-  products: FicheProductDraft[];
-  selected: SelectedCoupon[];
-  onSelectedChange: (next: SelectedCoupon[]) => void;
+  /** The client's usable coupons that cover at least one line of the fiche. */
+  coupons: Coupon[];
+  lines: CouponLines;
+  /** What the client owes before coupons: they never take off more than this. */
+  billTotal: number;
+  selectedIds: string[];
+  onSelectedIdsChange: (next: string[]) => void;
 }
 
-/**
- * Computes the € discount for each coupon when applied alongside the others.
- * Stacking rules:
- *   - At most one 'gift' coupon and one 'gift_card' may stack.
- *   - Gift cards are applied AFTER percentage/fixed coupons, so the card balance
- *     is consumed against the post-promo total (capped by its eligible subtotal
- *     minus what the promo already discounted within the same scope).
- */
-function recomputeAmount(
-  coupon: Coupon,
-  promoDiscount: number,
-  decoratedServices: ReturnType<typeof decorateLines>['services'],
-  decoratedProducts: ReturnType<typeof decorateLines>['products'],
-): number {
-  if (coupon.discount_type === 'free_item') {
-    return freeItemDiscount(coupon, decoratedServices, decoratedProducts);
-  }
-  const eligible = eligibleSubtotal(coupon, decoratedServices, decoratedProducts);
-  if (coupon.kind === 'gift_card') {
-    // Eligible subtotal reduced by the promo discount that already hit the bill
-    // (this is a conservative approximation when promo scope ⊆ card scope).
-    const reduced = Math.max(0, eligible - promoDiscount);
-    return computeDiscount(coupon, reduced);
-  }
-  return computeDiscount(coupon, eligible);
-}
-
+/** At most one 'gift' coupon and one 'gift_card' stack: choosing another one of the same kind replaces it. */
 export function CouponSuggestionsPanel({
-  clientId,
-  services,
-  products,
-  selected,
-  onSelectedChange,
+  coupons,
+  lines,
+  billTotal,
+  selectedIds,
+  onSelectedIdsChange,
 }: CouponSuggestionsPanelProps) {
-  const allCoupons = useCouponsStore((s) => s.coupons);
-  const catalogServices = useServicesStore((s) => s.services);
-  const catalogProducts = useProductsStore((s) => s.products);
-
-  const decorated = useMemo(
-    () => decorateLines(services, products, catalogServices, catalogProducts),
-    [services, products, catalogServices, catalogProducts],
-  );
-
-  const eligibleCoupons = useMemo(() => {
-    if (!clientId) return [] as Coupon[];
-    return allCoupons.filter(
-      (c) =>
-        c.recipient_client_id === clientId &&
-        c.isUsable &&
-        couponMatchesFiche(c, decorated.services, decorated.products),
-    );
-  }, [allCoupons, clientId, decorated]);
-
-  const selectedPromo = useMemo(
-    () => selected.find((s) => s.coupon.kind === 'gift') ?? null,
-    [selected],
-  );
-  const selectedCard = useMemo(
-    () => selected.find((s) => s.coupon.kind === 'gift_card') ?? null,
-    [selected],
-  );
-
-  function toggleCoupon(coupon: Coupon) {
-    const isSelected =
-      coupon.kind === 'gift'
-        ? selectedPromo?.coupon.id === coupon.id
-        : selectedCard?.coupon.id === coupon.id;
-
-    if (isSelected) {
-      onSelectedChange(selected.filter((s) => s.coupon.id !== coupon.id));
-      return;
-    }
-
-    // Recompute everything because adding/replacing changes promoDiscount input
-    // for the gift card branch.
-    const nextPromo: Coupon | null =
-      coupon.kind === 'gift' ? coupon : (selectedPromo?.coupon ?? null);
-    const nextCard: Coupon | null =
-      coupon.kind === 'gift_card' ? coupon : (selectedCard?.coupon ?? null);
-
-    const promoAmount = nextPromo
-      ? recomputeAmount(nextPromo, 0, decorated.services, decorated.products)
-      : 0;
-    const cardAmount = nextCard
-      ? recomputeAmount(nextCard, promoAmount, decorated.services, decorated.products)
-      : 0;
-
-    const next: SelectedCoupon[] = [];
-    if (nextPromo) next.push({ coupon: nextPromo, amount: promoAmount });
-    if (nextCard) next.push({ coupon: nextCard, amount: cardAmount });
-    onSelectedChange(next);
-  }
-
-  if (!clientId) return null;
-
-  if (eligibleCoupons.length === 0) {
+  if (coupons.length === 0) {
     return (
       <Callout icon={Sparkles}>
         Nessun coupon disponibile per questo cliente sui servizi/prodotti selezionati.
       </Callout>
     );
   }
+
+  /** The selection with this coupon in place of any other of its kind. */
+  const withCoupon = (coupon: Coupon) => [
+    ...coupons.filter((c) => selectedIds.includes(c.id) && c.kind !== coupon.kind),
+    coupon,
+  ];
+
+  const toggleCoupon = (coupon: Coupon) => {
+    onSelectedIdsChange(
+      selectedIds.includes(coupon.id)
+        ? selectedIds.filter((id) => id !== coupon.id)
+        : withCoupon(coupon).map((c) => c.id),
+    );
+  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -143,17 +56,11 @@ export function CouponSuggestionsPanel({
       </div>
 
       <ListBox role="list" aria-label="Coupon disponibili" className="surface-card">
-        {eligibleCoupons.map((c) => {
+        {coupons.map((c) => {
           const isPromo = c.kind === 'gift';
-          const isSelected =
-            isPromo ? selectedPromo?.coupon.id === c.id : selectedCard?.coupon.id === c.id;
-          const promoAmt = selectedPromo?.amount ?? 0;
-          const previewAmount = recomputeAmount(
-            c,
-            isPromo ? 0 : promoAmt,
-            decorated.services,
-            decorated.products,
-          );
+          const isSelected = selectedIds.includes(c.id);
+          const previewAmount =
+            resolveCoupons(withCoupon(c), lines, billTotal).find((a) => a.coupon.id === c.id)?.amount ?? 0;
           const blocked = previewAmount <= 0;
 
           const Icon = isPromo ? Gift : CreditCard;
@@ -180,7 +87,7 @@ export function CouponSuggestionsPanel({
                   {c.hasUnlimitedScope ? (
                     <span className="text-2xs text-[var(--lume-text-muted)]">tutto</span>
                   ) : (
-                    <span className="text-2xs text-[var(--lume-text-muted)]">scoped</span>
+                    <span className="text-2xs text-[var(--lume-text-muted)]">solo alcune voci</span>
                   )}
                 </div>
                 <div className="flex items-center gap-2 text-xs text-[var(--lume-text-secondary)]">

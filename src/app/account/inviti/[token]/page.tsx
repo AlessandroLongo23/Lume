@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
+import { getSessionUser } from '@/lib/auth/session';
 import { AuthShell } from '@/lib/components/auth/AuthCard';
 import { ClaimInviteClient } from './ClaimInviteClient';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -36,9 +37,7 @@ export default async function ClaimInvitePage({ params }: Props) {
   }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getSessionUser(supabase);
 
   type InviteState =
     | 'invalid'

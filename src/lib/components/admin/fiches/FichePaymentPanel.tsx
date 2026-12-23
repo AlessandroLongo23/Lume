@@ -8,6 +8,7 @@ import { Button } from '@/lib/components/shared/ui/Button';
 import { ToggleButton } from '@/lib/components/shared/ui/ToggleButton';
 import { FichePaymentMethod } from '@/lib/types/fichePaymentMethod';
 import { emitTourEvent } from '@/lib/tutorials/tourEvents';
+import { toCents } from '@/lib/utils/fiche-total';
 
 const PAYMENT_VIEWS: { key: Exclude<PaymentView, null>; label: string; Icon: React.ComponentType<{ className?: string }> }[] = [
   { key: FichePaymentMethod.CASH, label: 'Contanti', Icon: Banknote },
@@ -52,7 +53,7 @@ export function buildPayments(
   splits: Split[],
 ): { method: FichePaymentMethod; amount: number }[] | null {
   if (view === FichePaymentMethod.CASH) {
-    if ((cashGiven ?? 0) < total) return null;
+    if (toCents(cashGiven ?? 0) < toCents(total)) return null;
     return [{ method: FichePaymentMethod.CASH, amount: total }];
   }
   if (view === FichePaymentMethod.POS || view === FichePaymentMethod.OTHER) {
@@ -100,7 +101,7 @@ export function FichePaymentPanel({
   onSplitsChange,
 }: FichePaymentPanelProps) {
   const cashGivenNum = cashGiven ?? 0;
-  const isShortfall = cashGivenNum < total;
+  const isShortfall = toCents(cashGivenNum) < toCents(total);
   const changeDisplay = isShortfall ? total - cashGivenNum : cashGivenNum - total;
 
   const splitsSum = splits.reduce((sum, s) => sum + (s.amount ?? 0), 0);

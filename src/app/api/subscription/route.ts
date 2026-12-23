@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
+import { getSessionUser } from '@/lib/auth/session';
 import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
 import { getStripe } from '@/lib/stripe/client';
 import type Stripe from 'stripe';
@@ -11,7 +12,7 @@ import { WHATSAPP_MONTHLY_ALLOWANCE } from '@/lib/stripe/whatsappPacks';
 export async function GET() {
   try {
     const supabase = await createServerClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await getSessionUser(supabase);
     if (!user) {
       return NextResponse.json({ error: 'Non autenticato' }, { status: 401 });
     }

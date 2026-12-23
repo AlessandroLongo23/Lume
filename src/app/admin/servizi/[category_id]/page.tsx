@@ -57,7 +57,7 @@ export default function ServiceCategoryPage() {
     }
   };
 
-  if (isLoading) {
+  if (isLoading && !category) {
     return (
       <div className="flex justify-center p-12">
         <Loader2 aria-label="Caricamento" className="size-6 animate-spin text-[var(--lume-text-muted)]" />

@@ -71,7 +71,8 @@ type ColumnOverrides = {
         Update: { method?: FichePaymentMethod };
       };
       fiche_services: {
-        Row: { fiche_id: string; service_id: string; operator_id: string; end_time: string; duration: number };
+        // service_id and operator_id stay nullable: a line outlives a deleted service or operator.
+        Row: { fiche_id: string; end_time: string; duration: number };
       };
       fiches: {
         Row:    { status: FicheStatus; datetime: string; client_id: string; booking_source: FicheBookingSource };
@@ -107,6 +108,9 @@ type ColumnOverrides = {
       };
       is_client_allowed_to_book: {
         Args: { p_phone: string | null; p_email: string | null };
+      };
+      save_fiche: {
+        Args: { p_fiche_id: string | null };
       };
     };
     // Every view column comes back nullable; these mirror non-null table columns.
@@ -146,6 +150,21 @@ export type Tables<T extends TableName | ViewName> = T extends TableName
   : T extends ViewName
     ? PublicSchema['Views'][T]['Row']
     : never;
+
+/** What `save_fiche()` returns: the generator only sees `Json`. */
+export interface SaveFicheResult {
+  fiche: Tables<'fiches'>;
+  services: Tables<'fiche_services'>[];
+  products: Tables<'fiche_products'>[];
+}
+
+/** What `close_fiche()` returns: the generator only sees `Json`. */
+export interface CloseFicheResult {
+  fiche: Tables<'fiches'>;
+  payments: Tables<'fiche_payments'>[];
+  redemptions: Tables<'coupon_redemptions'>[];
+  coupons: Tables<'coupons'>[];
+}
 
 /** The payload accepted by `.insert()` on a table. */
 export type TablesInsert<T extends TableName> = PublicSchema['Tables'][T]['Insert'];

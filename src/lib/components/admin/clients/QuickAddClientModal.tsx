@@ -116,8 +116,7 @@ export function QuickAddClientModal({
               invalid={invalid}
               prefixCode={phonePrefix}
               phoneNumber={phoneNumber}
-              onPrefixChange={setPhonePrefix}
-              onPhoneChange={setPhoneNumber}
+              onChange={(prefix, number) => { setPhonePrefix(prefix); setPhoneNumber(number); }}
             />
           )}
         </Field>

@@ -33,6 +33,8 @@ import { FicheHistory } from '@/lib/components/admin/clients/FicheHistory';
 import { ClientAppAccess } from '@/lib/components/admin/clients/ClientAppAccess';
 import { EmptyState } from '@/lib/components/shared/ui/EmptyState';
 import type { Client } from '@/lib/types/Client';
+import { formatNationalNumber } from '@/lib/utils/phone';
+import { useClientPhoto } from '@/lib/hooks/useClientPhoto';
 
 const STAR_TO_PERCENTILE: Record<number, string> = {
   5: 'Top 20%',
@@ -59,7 +61,8 @@ function clientToDraft(client: Client): ClientFormValue {
     gender: client.gender,
     email: client.email ?? '',
     phonePrefix: client.phonePrefix ?? '+39',
-    phoneNumber: client.phoneNumber ?? '',
+    // Grouped as the field writes it, so opening the form is not a change.
+    phoneNumber: formatNationalNumber(client.phonePrefix ?? '+39', client.phoneNumber ?? ''),
     password: '',
     birthDate,
     isTourist: client.isTourist,
@@ -91,6 +94,7 @@ export default function ClientDetailPage() {
   const [discardConfirm, setDiscardConfirm] = useState<{ action: () => void } | null>(null);
 
   const clientId = params.id as string;
+  const photo = useClientPhoto(client?.photoUrl);
 
   const hadEmail = !!client?.email;
   const hadPhone = !!(client?.phonePrefix && client?.phoneNumber);
@@ -130,7 +134,7 @@ export default function ClientDetailPage() {
       type: 'client',
       id: client.id,
       label: fullName,
-      subtitle: client.email ?? client.phoneNumber ?? undefined,
+      subtitle: client.email ?? (client.getPhoneNumber() || undefined),
       href: `/admin/clienti/${client.id}`,
     });
     emitTourEvent('client:detail-open');
@@ -314,7 +318,7 @@ export default function ClientDetailPage() {
         <DetailHero
           dataTour="cliente-hero"
           onBack={handleBack}
-          avatar={<HeroAvatar initials={initials} photoUrl={client.photoUrl} />}
+          avatar={<HeroAvatar initials={initials} photoUrl={photo} />}
           title={`${client.firstName} ${client.lastName}`}
           chips={
             <>
@@ -366,7 +370,7 @@ export default function ClientDetailPage() {
                 />
                 <ContactRow
                   icon={Phone}
-                  value={client.phonePrefix && client.phoneNumber ? `${client.phonePrefix} ${client.phoneNumber}` : null}
+                  value={client.getPhoneNumber() || null}
                   emptyLabel="Nessun telefono"
                   onCopy={(v) => {
                     navigator.clipboard.writeText(v.replace(/\s+/g, ''));

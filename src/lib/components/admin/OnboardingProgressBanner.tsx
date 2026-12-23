@@ -10,6 +10,10 @@ import type { OnboardingState } from '@/lib/components/onboarding/onboardingType
 
 const ease = EASE_OUT;
 const POLL_INTERVAL_MS = 3000;
+/** How often to ask the server to pick up an import whose run stopped. */
+const RESUME_INTERVAL_MS = 30_000;
+/** Statuses in which the server is working, so its run can have stopped. */
+const RUNNING = new Set<OnboardingState['status']>(['pending', 'uploading', 'classifying', 'mapping', 'committing']);
 
 const STATUS_LABEL: Record<OnboardingState['status'], string> = {
   pending:         'Importazione in coda…',
@@ -81,6 +85,27 @@ export function OnboardingProgressBanner() {
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, []);
+
+  // A long import can outlive the time limit of the function that runs it. The
+  // import page asks for a new run every 30 seconds; so does the banner, for an
+  // owner who went on to the calendar meanwhile.
+  const runningId = state && RUNNING.has(state.status) ? state.id : null;
+  useEffect(() => {
+    if (!runningId) return;
+    const resume = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const res = await fetch(`/api/onboarding/imports/${runningId}/resume`, { method: 'POST' });
+        // Only the owner may continue it: staff see the banner and nothing more.
+        if (res.status === 403) clearInterval(interval);
+      } catch (err) {
+        console.warn('[onboarding] resume failed', err);
+      }
+    };
+    const interval = setInterval(resume, RESUME_INTERVAL_MS);
+    void resume();
+    return () => clearInterval(interval);
+  }, [runningId]);
 
   // Auto-fade 5s after the run reaches a successful terminal state. Reset
   // is also done via a deferred callback (setTimeout(0)) so we never call

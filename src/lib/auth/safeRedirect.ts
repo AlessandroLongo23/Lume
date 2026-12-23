@@ -1,5 +1,6 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
+import { getSessionUser } from '@/lib/auth/session';
 import { resolveWorkspace } from '@/lib/gateway/resolveWorkspace';
 import type { GatewayResult } from '@/lib/types/Workspace';
 
@@ -24,7 +25,7 @@ const LABELS: Record<GatewayResult['redirect'], string> = {
  */
 export async function resolveSafeRedirect(): Promise<SafeRedirect> {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getSessionUser(supabase);
 
   if (!user) {
     return { href: '/', label: 'la homepage' };

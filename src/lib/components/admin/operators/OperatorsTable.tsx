@@ -27,6 +27,7 @@ import { useOperatorLimitGate } from '@/lib/hooks/useOperatorLimitGate';
 import { useOperatorsStore } from '@/lib/stores/operators';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
 import { Operator } from '@/lib/types/Operator';
+import { filterPeople } from '@/lib/utils/personSearch';
 import { Pagination } from '@/lib/components/admin/table/Pagination';
 import { ColumnPicker } from '@/lib/components/admin/table/ColumnPicker';
 import { ExportMenu } from '@/lib/components/shared/ui/ExportMenu';
@@ -65,15 +66,7 @@ export function OperatorsTable({ operators, showArchived = false }: OperatorsTab
 
   useEffect(() => { setPageIndex(0); }, [globalFilter]);
 
-  const filteredData = useMemo(() => {
-    if (!globalFilter.trim()) return operators;
-    const q = globalFilter.toLowerCase();
-    return operators.filter((o) =>
-      o.firstName.toLowerCase().includes(q) ||
-      o.lastName.toLowerCase().includes(q) ||
-      (o.email?.toLowerCase().includes(q) ?? false)
-    );
-  }, [operators, globalFilter]);
+  const filteredData = useMemo(() => filterPeople(operators, globalFilter), [operators, globalFilter]);
 
   useEffect(() => {
     const lastPage = Math.max(0, Math.ceil(filteredData.length / pageSize) - 1);
@@ -243,7 +236,7 @@ export function OperatorsTable({ operators, showArchived = false }: OperatorsTab
               ))}
             </thead>
             <tbody>
-              {isLoading ? (
+              {isLoading && operators.length === 0 ? (
                 <tr>
                   <td colSpan={columns.length + 1} className={tableMessageClass}>
                     Caricando operatori...

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClient, type AdminClient } from '@/lib/supabase/admin';
+import { createClientFromBearer } from '@/lib/supabase/server';
+import { findLogin, loginLinks } from '@/lib/server/loginLinks';
 import { logActivity } from '@/lib/gateway/logActivity';
 import { hashInviteToken, placeholderEmail, toE164 } from '@/lib/clientApp/invite';
 
@@ -7,11 +9,11 @@ import { hashInviteToken, placeholderEmail, toE164 } from '@/lib/clientApp/invit
  * POST /api/app/claim   { token }
  *
  * The client app scanned a QR (or opened a WhatsApp link) made by the salon.
- * Validates the single-use invite, finds or creates the client's phone-based
- * auth user, links clients.user_id, and returns a one-time hash the app trades
- * for a session with supabase.auth.verifyOtp({ token_hash, type: 'email' }).
- * No email or message is sent: being at the desk (or holding the salon's
- * WhatsApp message) is the proof.
+ * Validates the single-use invite, picks the client's auth user (see
+ * resolveAccount), links clients.user_id, and returns a one-time hash the app
+ * trades for a session with verifyOtp({ token_hash, type: 'email' }). No email
+ * or message is sent: being at the desk (or holding the salon's WhatsApp
+ * message) is the proof. An app already signed in sends its session too.
  *
  * Service-role throughout (no user session exists yet), so the link is
  * recorded with logActivity().
@@ -21,6 +23,70 @@ const TOKEN_RE = /^[A-Za-z0-9_-]{20,64}$/;
 
 function fail(status: number, code: string, error: string) {
   return NextResponse.json({ code, error }, { status });
+}
+
+interface ClaimedClient {
+  id: string;
+  salon_id: string;
+  user_id: string | null;
+  firstName: string | null;
+  lastName: string | null;
+}
+
+/**
+ * Which account the app gets a session for. The code only proves that the
+ * salon knows this person, and any salon can put anyone's email or phone on a
+ * card. So a session is never given for an account that reaches further than
+ * this card: staff logins and people who are clients elsewhere are left alone.
+ *
+ *   1. the account already signed in on this phone, if it can take the card:
+ *      that is how one person sees several salons in the app;
+ *   2. the login on the card, or the one with this phone number, if it opens
+ *      nothing else;
+ *   3. a new login for this card. This is also the case of a parent and a
+ *      child with the same number.
+ */
+async function resolveAccount(
+  request: NextRequest,
+  admin: AdminClient,
+  client: ClaimedClient,
+  phone: string,
+): Promise<{ userId: string; email: string }> {
+  const session = await createClientFromBearer(request);
+  if (session) {
+    const { isStaff, cards } = await loginLinks(admin, session.user.id);
+    const hasOtherCardHere = cards.some((card) => card.salon_id === client.salon_id && card.id !== client.id);
+    if (!isStaff && !hasOtherCardHere) return withEmail(admin, session.user.id);
+  }
+
+  const phoneLogin = await findLogin(admin, { email: null, phone });
+  for (const candidate of [client.user_id, phoneLogin]) {
+    if (!candidate) continue;
+    const { isStaff, cards } = await loginLinks(admin, candidate);
+    if (!isStaff && cards.every((card) => card.id === client.id)) return withEmail(admin, candidate);
+  }
+
+  const email = placeholderEmail();
+  const { data: created, error } = await admin.auth.admin.createUser({
+    // A phone number belongs to one login only.
+    ...(phoneLogin ? {} : { phone, phone_confirm: true }),
+    email,
+    email_confirm: true,
+    user_metadata: { first_name: client.firstName, last_name: client.lastName, source: 'client_app' },
+  });
+  if (error) throw error;
+  return { userId: created.user.id, email };
+}
+
+/** The one-time sign-in hash is minted for an email, so a phone-only login gets a placeholder. */
+async function withEmail(admin: AdminClient, userId: string): Promise<{ userId: string; email: string }> {
+  const { data, error } = await admin.auth.admin.getUserById(userId);
+  if (error) throw error;
+  if (data.user.email) return { userId, email: data.user.email };
+  const email = placeholderEmail();
+  const { error: updateError } = await admin.auth.admin.updateUserById(userId, { email, email_confirm: true });
+  if (updateError) throw updateError;
+  return { userId, email };
 }
 
 export async function POST(request: NextRequest) {
@@ -72,41 +138,15 @@ export async function POST(request: NextRequest) {
     return fail(409, 'client', 'Il tuo profilo nel salone non è completo. Chiedi al salone di controllare il tuo numero.');
   }
 
-  // Which account: the one already linked to this client, else the one that
-  // owns this phone number (a relative or another salon), else a new one.
-  let userId: string | null = client.user_id;
-  if (!userId) {
-    const { data } = await admin.rpc('app_find_auth_user_by_phone', { p_phone: phone });
-    userId = typeof data === 'string' ? data : null;
+  let account: { userId: string; email: string };
+  try {
+    account = await resolveAccount(request, admin, client, phone);
+  } catch (error) {
+    console.error('claim: account failed', error);
+    await release();
+    return fail(500, 'server', "Errore durante l'attivazione. Riprova.");
   }
-
-  let email: string;
-  if (userId) {
-    const { data: existing, error } = await admin.auth.admin.getUserById(userId);
-    if (error || !existing.user) {
-      await release();
-      return fail(500, 'server', "Errore durante l'attivazione. Riprova.");
-    }
-    email = existing.user.email ?? placeholderEmail();
-    if (!existing.user.email) {
-      await admin.auth.admin.updateUserById(userId, { email, email_confirm: true });
-    }
-  } else {
-    email = placeholderEmail();
-    const { data: created, error } = await admin.auth.admin.createUser({
-      phone,
-      phone_confirm: true,
-      email,
-      email_confirm: true,
-      user_metadata: { first_name: client.firstName, last_name: client.lastName, source: 'client_app' },
-    });
-    if (error || !created.user) {
-      console.error('claim: createUser failed', error);
-      await release();
-      return fail(500, 'server', "Errore durante l'attivazione. Riprova.");
-    }
-    userId = created.user.id;
-  }
+  const { userId, email } = account;
 
   if (client.user_id !== userId) {
     const { error } = await admin.from('clients').update({ user_id: userId }).eq('id', client.id);

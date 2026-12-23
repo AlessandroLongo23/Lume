@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
+import { getSessionUser } from '@/lib/auth/session';
 import { normalizeProfileRole, isAdmin as roleIsAdmin, isSalonStaff } from '@/lib/auth/roles';
 import { sanitizeRichText } from '@/lib/utils/sanitizeRichText';
 import { createAdminClient, type AdminClient } from '@/lib/supabase/admin';
@@ -8,7 +9,7 @@ const MAX_IMAGES = 4;
 const BUCKET = 'feedback-attachments';
 
 async function getCallerProfile(supabase: Awaited<ReturnType<typeof createServerClient>>) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getSessionUser(supabase);
   if (!user) return null;
 
   const supabaseAdmin = createAdminClient();

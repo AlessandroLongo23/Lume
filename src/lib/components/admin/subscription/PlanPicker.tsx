@@ -128,6 +128,7 @@ function TierCard({
         setLoading(false);
       }
     } catch {
+      messagePopup.getState().error('Errore durante il checkout.');
       setLoading(false);
     }
   };
@@ -206,11 +207,14 @@ function TierCard({
 }
 
 interface Preview {
-  isUpgrade: boolean;
+  /** Something is billed today; otherwise the new price starts at the renewal. */
+  chargedNow: boolean;
+  /** Monthly to yearly: the year starts today. */
+  restartsToday: boolean;
   dueTodayCents: number;
   newPriceCents: number;
-  effectiveFrom: 'now' | string | null;
-  nextRenewal: string | null;
+  /** End of the period already paid (or of the free month). */
+  renewal: string | null;
 }
 
 function ChangePlanModal({
@@ -296,30 +300,32 @@ function ChangePlanBody({
   };
 
   const unit = interval === 'monthly' ? 'al mese' : "all'anno";
-  const renewal = formatLongDate(preview?.nextRenewal ?? null);
-  const from = preview && preview.effectiveFrom !== 'now' ? formatLongDate(preview.effectiveFrom) : null;
+  const renewal = formatLongDate(preview?.renewal ?? null);
 
   return (
     <>
       <DialogHeader titleId={titleId} title={`Passa al piano ${TIERS[target].name}`} subtitle={TIERS[target].operatorsLabel} />
       <div className="flex flex-col gap-3 px-6 pt-3 pb-5 text-sm text-[var(--lume-text-secondary)]">
         {!preview && !error && <p>Calcolo il nuovo prezzo…</p>}
-        {preview?.isUpgrade && (
+        {preview?.chargedNow && (
           <>
             <p>
-              Oggi paghi <strong className="tabular-nums font-medium text-[var(--lume-text)]">{formatCents(preview.dueTodayCents)} €</strong>:
-              la differenza per i giorni che restano del periodo già pagato.
+              Oggi paghi <strong className="tabular-nums font-medium text-[var(--lume-text)]">{formatCents(preview.dueTodayCents)} €</strong>:{' '}
+              {preview.restartsToday
+                ? 'un anno intero da oggi, meno i giorni del mese già pagati.'
+                : 'la differenza per i giorni che restano del periodo già pagato.'}
             </p>
             <p>
-              Poi {formatCents(preview.newPriceCents)} € {unit}
-              {renewal ? <>, dal {renewal}</> : null}.
+              {preview.restartsToday
+                ? <>Tra un anno il rinnovo costa {formatCents(preview.newPriceCents)} €.</>
+                : <>Poi {formatCents(preview.newPriceCents)} € {unit}{renewal ? <>, dal {renewal}</> : null}.</>}
             </p>
           </>
         )}
-        {preview && !preview.isUpgrade && (
+        {preview && !preview.chargedNow && (
           <p>
             Il nuovo prezzo, {formatCents(preview.newPriceCents)} € {unit}, si applica dal prossimo rinnovo
-            {from ? <> ({from})</> : null}. Oggi non paghi nulla.
+            {renewal ? <> ({renewal})</> : null}. Oggi non paghi nulla.
           </p>
         )}
         {error && <Callout tone="danger">{error}</Callout>}
@@ -327,7 +333,7 @@ function ChangePlanBody({
       <DialogFooter>
         <Button variant="secondary" size="sm" onClick={onClose}>Annulla</Button>
         <Button variant="primary" size="sm" onClick={confirm} loading={submitting} disabled={!preview}>
-          {preview?.isUpgrade ? `Paga ${formatCents(preview.dueTodayCents)} € e cambia` : 'Conferma'}
+          {preview?.chargedNow ? `Paga ${formatCents(preview.dueTodayCents)} € e cambia` : 'Conferma'}
         </Button>
       </DialogFooter>
     </>

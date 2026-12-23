@@ -66,6 +66,8 @@ export function ProspectFormModal({ isOpen, onClose, prospect, onDeleteRequest }
   const update    = useProspectsStore((s) => s.update);
   const prospects = useProspectsStore((s) => s.prospects);
   const isEdit = !!prospect;
+  // `prospect` is the row as it was on open; status and calls follow the store.
+  const current = prospect ? prospects.find((p) => p.id === prospect.id) ?? prospect : null;
   const titleId = useId();
 
   const [form, setForm]       = useState<FormState>(emptyForm());
@@ -77,6 +79,7 @@ export function ProspectFormModal({ isOpen, onClose, prospect, onDeleteRequest }
   const [prefillError, setPrefillError] = useState<string | null>(null);
   const [duplicateProspect, setDuplicateProspect] = useState<Prospect | null>(null);
   const [activeTab, setActiveTab] = useState<'pre_call' | 'post_call'>('post_call');
+  const savingStatus = useRef(false);
   const prefillDoneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -148,13 +151,16 @@ export function ProspectFormModal({ isOpen, onClose, prospect, onDeleteRequest }
   };
 
   const handleStatusChange = async (status: ProspectStatus) => {
-    if (!prospect || prospect.status === status) return;
+    if (!current || current.status === status || savingStatus.current) return;
+    savingStatus.current = true;
     try {
-      await update(prospect.id, { status });
+      await update(current.id, { status });
       messagePopup.getState().success('Stato aggiornato');
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Errore sconosciuto';
       messagePopup.getState().error('Errore: ' + msg);
+    } finally {
+      savingStatus.current = false;
     }
   };
 
@@ -233,22 +239,22 @@ export function ProspectFormModal({ isOpen, onClose, prospect, onDeleteRequest }
         <div className="p-6 flex-1 min-h-0 overflow-y-auto space-y-6">
 
           {/* ── POST-CALL TAB (edit only, default) ─────────────────────────── */}
-          {isEdit && prospect && activeTab === 'post_call' && (
+          {isEdit && current && activeTab === 'post_call' && (
             <div role="tabpanel" id="panel-post_call" aria-labelledby="tab-post_call" className="space-y-6">
               {/* Status section */}
               <section className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="text-sm font-medium tracking-tight text-[var(--lume-text)]">Stato</h3>
                   <div className="flex items-center gap-3 text-xs text-[var(--lume-text-secondary)]">
-                    <span>Chiamate: <span className="tabular-nums text-[var(--lume-text)]">{prospect.call_count}</span></span>
-                    {prospect.last_call_at && (
-                      <span>Ultima: <span className="tabular-nums text-[var(--lume-text)]">{new Date(prospect.last_call_at).toLocaleDateString('it-IT')}</span></span>
+                    <span>Chiamate: <span className="tabular-nums text-[var(--lume-text)]">{current.call_count}</span></span>
+                    {current.last_call_at && (
+                      <span>Ultima: <span className="tabular-nums text-[var(--lume-text)]">{new Date(current.last_call_at).toLocaleDateString('it-IT')}</span></span>
                     )}
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {PROSPECT_STATUSES.map((s) => {
-                    const active = prospect.status === s;
+                    const active = current.status === s;
                     return (
                       <Button
                         key={s}
@@ -263,15 +269,15 @@ export function ProspectFormModal({ isOpen, onClose, prospect, onDeleteRequest }
                     );
                   })}
                 </div>
-                {prospect.status === 'callback_scheduled' && (
+                {current.status === 'callback_scheduled' && (
                   <div className="text-xs text-[var(--lume-text-secondary)]">
                     Per impostare/aggiornare la data di richiamo, usa la sessione di chiamata.
                   </div>
                 )}
-                {prospect.callback_at && (
+                {current.callback_at && (
                   <div className="text-xs text-[var(--lume-text-secondary)]">
                     Da richiamare il <span className="tabular-nums text-[var(--lume-text)]">
-                      {new Date(prospect.callback_at).toLocaleString('it-IT')}
+                      {new Date(current.callback_at).toLocaleString('it-IT')}
                     </span>
                   </div>
                 )}
@@ -417,7 +423,7 @@ export function ProspectFormModal({ isOpen, onClose, prospect, onDeleteRequest }
             </Button>
           ) : undefined}
         >
-          {isEdit && <ProspectStatusChip status={prospect?.status ?? 'not_contacted'} className="mr-2" />}
+          {isEdit && <ProspectStatusChip status={current?.status ?? 'not_contacted'} className="mr-2" />}
           <Button variant="ghost" onClick={onClose}>
             Annulla
           </Button>

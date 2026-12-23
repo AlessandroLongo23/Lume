@@ -4,9 +4,11 @@ export class FicheService {
   id: string;
   salon_id: string;
   fiche_id: string;
-  service_id: string;
+  /** Null when the service was deleted from the list: `name` keeps what was sold. */
+  service_id: string | null;
   name: string;
-  operator_id: string;
+  /** Null when the operator was deleted. */
+  operator_id: string | null;
   /** ISO timestamp. */
   start_time: string;
   /** ISO timestamp. */

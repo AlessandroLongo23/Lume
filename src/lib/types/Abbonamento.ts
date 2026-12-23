@@ -1,7 +1,9 @@
 import { User, Scissors, Hash, Wallet, CreditCard, Calendar, ShieldCheck } from 'lucide-react';
 import type { DataColumn } from './dataColumn';
 import type { Tables } from '@/lib/supabase/types';
+import type { Fiche } from './Fiche';
 import type { FicheService } from './FicheService';
+import { FicheStatus } from './ficheStatus';
 
 export type AbbonamentoPricingMode = 'percent' | 'manual';
 export type AbbonamentoPaymentMethod = 'cash' | 'card' | 'transfer';
@@ -56,15 +58,23 @@ export class Abbonamento {
   }
 
   /**
-   * All fiche_services redeeming this abbonamento (any fiche status).
-   * Pending fiches reserve their slot so operators can't double-book.
+   * All fiche_services redeeming this abbonamento. Pending fiches reserve their
+   * slot so operators can't double-book; a cancelled appointment gives it back.
    */
   getRedemptions(): FicheService[] {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { useFicheServicesStore } = require('@/lib/stores/fiche_services');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { useFichesStore } = require('@/lib/stores/fiches');
+    const cancelled = new Set(
+      useFichesStore
+        .getState()
+        .fiches.filter((f: Fiche) => f.status === FicheStatus.CANCELLED)
+        .map((f: Fiche) => f.id),
+    );
     return useFicheServicesStore
       .getState()
-      .fiche_services.filter((fs: FicheService) => fs.abbonamento_id === this.id);
+      .fiche_services.filter((fs: FicheService) => fs.abbonamento_id === this.id && !cancelled.has(fs.fiche_id));
   }
 
   get usedTreatments(): number {

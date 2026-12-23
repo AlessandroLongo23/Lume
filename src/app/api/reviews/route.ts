@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
+import { getSessionUser } from '@/lib/auth/session';
 import type { ReviewWithAuthor } from '@/lib/types/Review';
 import { isSalonStaff } from '@/lib/auth/roles';
 import { sanitizeRichText } from '@/lib/utils/sanitizeRichText';
@@ -17,7 +18,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const supabase = await createServerClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await getSessionUser(supabase);
 
     if (mine) {
       if (!user) {
@@ -77,7 +78,9 @@ async function publicList() {
       id: r.id,
       author_id: r.author_id,
       rating: r.rating,
-      message: r.message,
+      // Sanitized again on read: users can write their own row without this
+      // route, and the landing page renders the message as HTML.
+      message: sanitizeRichText(r.message),
       created_at: r.created_at,
       updated_at: r.updated_at,
       author_first_name: p?.first_name ?? null,
@@ -93,7 +96,7 @@ async function publicList() {
 export async function POST(request: NextRequest) {
   try {
     const supabase = await createServerClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await getSessionUser(supabase);
     if (!user) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
@@ -150,7 +153,7 @@ export async function POST(request: NextRequest) {
 export async function DELETE() {
   try {
     const supabase = await createServerClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await getSessionUser(supabase);
     if (!user) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }

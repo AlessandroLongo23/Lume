@@ -167,7 +167,7 @@ export function MarchiTab({ addTrigger }: MarchiTabProps) {
         </p>
       </DeleteModal>
 
-      {isLoading ? (
+      {isLoading && manufacturers.length === 0 ? (
         <TableSkeleton />
       ) : manufacturers.length === 0 ? (
         <EmptyState

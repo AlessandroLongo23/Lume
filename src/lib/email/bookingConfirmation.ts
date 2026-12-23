@@ -1,5 +1,5 @@
 import { Resend } from 'resend';
-import { salonSender } from './sender';
+import { salonSender, type SenderSalon } from './sender';
 import {
   renderBookingEmail,
   type BookingEmailParams,
@@ -16,14 +16,17 @@ export type { BookingEmailVariant };
  * pure template module so the same code path is reused by the owner-side
  * preview modal in settings.
  *
+ * `sender` is the salon's own row: its name and email settings decide the From
+ * and Reply-To.
+ *
  * Best-effort: callers are expected to wrap this in a try/catch and never
  * surface a Resend failure as a booking failure.
  */
-export async function sendBookingEmail(params: BookingEmailParams): Promise<string | null> {
+export async function sendBookingEmail(params: BookingEmailParams, sender: SenderSalon): Promise<string | null> {
   const { subject, html } = renderBookingEmail(params);
 
   const { data, error } = await resend.emails.send({
-    from: salonSender(params.salon.name),
+    ...salonSender(sender),
     to: [params.toEmail],
     subject,
     html,

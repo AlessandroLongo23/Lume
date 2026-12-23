@@ -21,6 +21,7 @@ import type { FeedbackType } from '@/lib/types/FeedbackEntry';
 import { AddFeedbackModal } from './AddFeedbackModal';
 import { FeedbackCard } from './FeedbackCard';
 import { TYPE_META } from './feedback-meta';
+import { richTextToPlain } from '@/lib/utils/richTextToPlain';
 
 type Mode = 'admin' | 'platform';
 
@@ -109,7 +110,7 @@ export function FeedbackList({ mode }: FeedbackListProps) {
         const salon = (e.author_salon_name ?? '').toLowerCase();
         return (
           e.title.toLowerCase().includes(q) ||
-          e.description.toLowerCase().includes(q) ||
+          richTextToPlain(e.description).toLowerCase().includes(q) ||
           author.includes(q) ||
           salon.includes(q)
         );

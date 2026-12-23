@@ -41,6 +41,12 @@ function resolve(theme: Theme): ResolvedTheme {
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  // The listeners below are set up once; they must see the current route.
+  // This effect stays first, so the ones after it read the new route.
+  const pathnameRef = useRef(pathname);
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
   const [theme, setThemeState] = useState<Theme>('system');
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>('light');
   const lastAppliedRef = useRef<ResolvedTheme | null>(null);
@@ -49,7 +55,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const requestedRef = useRef<Theme | null>(null);
 
   const applyTheme = (t: Theme) => {
-    const isLightLocked = LIGHT_LOCKED_ROUTES.has(pathname);
+    const isLightLocked = LIGHT_LOCKED_ROUTES.has(pathnameRef.current);
     const next: ResolvedTheme = isLightLocked ? 'light' : resolve(t);
     requestedRef.current = t;
     const apply = () => {
@@ -105,7 +111,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     if (lastAppliedRef.current === null) return;
     const stored = (localStorage.getItem(STORAGE_KEY) ?? 'system') as Theme;
     applyTheme(stored);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
   // Sync from preferences store once it hydrates (DB is the source of truth)

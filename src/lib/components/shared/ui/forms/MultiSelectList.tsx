@@ -3,6 +3,7 @@
 import { useMemo, useState, type ComponentType, type ReactNode, type SVGProps } from 'react';
 import { Searchbar } from '../Searchbar';
 import { ListBox, ListRow, ListEmpty } from '../list/ListBox';
+import { matchesWords } from '@/lib/utils/personSearch';
 
 type IconComponent = ComponentType<SVGProps<SVGSVGElement> & { className?: string }>;
 
@@ -39,8 +40,7 @@ export function MultiSelectList<T>({
 }: MultiSelectListProps<T>) {
   const [query, setQuery] = useState('');
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return q ? items.filter((i) => getLabel(i).toLowerCase().includes(q)) : items;
+    return items.filter((i) => matchesWords(getLabel(i), query));
   }, [items, query, getLabel]);
 
   const toggle = (id: string) =>

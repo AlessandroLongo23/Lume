@@ -14,7 +14,6 @@ import { Button } from '@/lib/components/shared/ui/Button';
 import { StatusDot } from '@/lib/components/shared/ui/StatusDot';
 import { FICHE_BUCKET_TONE } from './ficheBucketTone';
 import type { Fiche } from '@/lib/types/Fiche';
-import type { FicheProduct } from '@/lib/types/FicheProduct';
 
 interface FicheCardProps {
   fiche: Fiche;
@@ -33,7 +32,6 @@ export function FicheCard({ fiche, onEdit, onDelete, onCheckout }: FicheCardProp
 
   const client = fiche.getClient();
   const ficheServices = fiche.getFicheServices();
-  const ficheProducts = fiche.getFicheProducts();
 
   const startDate = new Date(fiche.datetime);
   const totalDuration = fiche.getDuration();
@@ -43,19 +41,18 @@ export function FicheCard({ fiche, onEdit, onDelete, onCheckout }: FicheCardProp
   const endLabel = endDate ? format(endDate, 'HH:mm') : null;
   const timeWindow = endLabel ? `${startLabel} – ${endLabel}` : startLabel;
 
-  const servicesTotal = ficheServices.reduce((sum, fs) => sum + fs.final_price, 0);
-  const productsTotal = (ficheProducts as FicheProduct[]).reduce((sum, fp) => sum + fp.final_price, 0);
-  const total = servicesTotal + productsTotal;
+  const total = fiche.getTotal();
 
   const formatPrice = (value: number) =>
     `€ ${value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   const isCompleted = fiche.status === FicheStatus.COMPLETED;
+  const isCancelled = fiche.status === FicheStatus.CANCELLED;
   const bucket = getFicheBucket(fiche);
 
   const categoryColors = useMemo(() => {
     return ficheServices.map((fs) => {
-      const svc = serviceMap.get(fs.service_id);
+      const svc = fs.service_id ? serviceMap.get(fs.service_id) : undefined;
       const cat = svc?.category_id ? categoryMap.get(svc.category_id) : null;
       return cat?.color ?? DEFAULT_CATEGORY_COLOR;
     });
@@ -91,8 +88,8 @@ export function FicheCard({ fiche, onEdit, onDelete, onCheckout }: FicheCardProp
         ) : (
           <ol>
             {ficheServices.map((fs, i) => {
-              const service = serviceMap.get(fs.service_id);
-              const operator = operatorMap.get(fs.operator_id);
+              const service = fs.service_id ? serviceMap.get(fs.service_id) : undefined;
+              const operator = fs.operator_id ? operatorMap.get(fs.operator_id) : undefined;
               const color = categoryColors[i] ?? DEFAULT_CATEGORY_COLOR;
               const isLast = i === ficheServices.length - 1;
               const fsStart = fs.start_time ? format(new Date(fs.start_time), 'HH:mm') : null;
@@ -170,9 +167,13 @@ export function FicheCard({ fiche, onEdit, onDelete, onCheckout }: FicheCardProp
         ) : (
           <div className="flex items-center gap-2">
             {/* Secondary: a grid shows many cards, and indigo stays for the one page action. */}
-            <Button variant="secondary" leadingIcon={Receipt} onClick={() => onCheckout(fiche)} className="flex-1">
-              Chiudi fiche
-            </Button>
+            {isCancelled ? (
+              <span className="flex-1" />
+            ) : (
+              <Button variant="secondary" leadingIcon={Receipt} onClick={() => onCheckout(fiche)} className="flex-1">
+                Chiudi fiche
+              </Button>
+            )}
             <Button
               variant="ghost-destructive"
               iconOnly

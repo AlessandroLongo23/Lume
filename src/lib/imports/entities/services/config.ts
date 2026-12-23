@@ -1,4 +1,4 @@
-import { parseNumber, parseInteger } from '../../core/transforms';
+import { parseNumber, parseDuration } from '../../core/transforms';
 import { buildDestFromMappings } from '../../core/transformRowHelpers';
 import type { ColumnMapping, EntityImportConfig, RowResult } from '../types';
 
@@ -43,10 +43,9 @@ function coerceNumber(v: unknown): number | null {
   if (v == null) return null;
   return parseNumber(String(v));
 }
-function coerceInteger(v: unknown): number | null {
-  if (typeof v === 'number' && Number.isFinite(v)) return Math.trunc(v);
+function coerceDuration(v: unknown): number | null {
   if (v == null) return null;
-  return parseInteger(String(v));
+  return parseDuration(typeof v === 'number' ? v : String(v));
 }
 function coerceString(v: unknown): string | null {
   if (v == null) return null;
@@ -65,18 +64,18 @@ function transformRow(
   const reasons: string[] = [];
   if (!name) reasons.push('nome mancante');
 
-  const duration = coerceInteger(dest.duration) ?? 0;
+  const duration = coerceDuration(dest.duration);
   const price = coerceNumber(dest.price) ?? 0;
   const productCost = coerceNumber(dest.productCost) ?? 0;
 
-  if (dest.duration != null && coerceInteger(dest.duration) == null) reasons.push('durata non valida');
+  if (dest.duration != null && duration == null) reasons.push('durata non valida');
   if (dest.price != null && coerceNumber(dest.price) == null) reasons.push('prezzo non valido');
 
   const candidate: ServiceRow = {
     name,
     categoryName: coerceString(dest.categoryName),
     category_id: null,
-    duration,
+    duration: duration ?? 0,
     price,
     productCost,
     description: coerceString(dest.description),
@@ -123,7 +122,7 @@ export const servicesConfig: EntityImportConfig<ServiceRow> = {
       {
         sourceColumnHint: 'Durata',
         explanation:
-          "Mixed values like '30 min' / '1h30' / '45/60' may need a regex split or custom parsing into duration (minutes).",
+          "Values like '30 min', '1:30' or '1h30' are converted to minutes downstream: map the column to duration without a smartTransform.",
       },
       {
         sourceColumnHint: 'Costo prodotti',
@@ -137,7 +136,7 @@ export const servicesConfig: EntityImportConfig<ServiceRow> = {
   ],
   transformRow,
   dedupKeys: [
-    { rowField: 'name', column: 'name', normalize: 'lower-trim' },
+    { rowField: 'name', column: 'name' },
   ],
   buildInsertPayload: (row, { salonId }) => ({
     salon_id: salonId,

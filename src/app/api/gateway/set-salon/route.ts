@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
+import { getSessionUser } from '@/lib/auth/session';
 import { resolveWorkspace } from '@/lib/gateway/resolveWorkspace';
 import { isAdmin } from '@/lib/gateway/admins';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -10,7 +11,7 @@ const COOKIE_MAX_AGE = 60 * 60 * 24 * 365; // 1 year
 export async function POST(request: NextRequest) {
   try {
     const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await getSessionUser(supabase);
 
     if (!user) {
       return NextResponse.json({ error: 'Non autenticato' }, { status: 401 });
@@ -32,12 +33,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Only salons where the user is staff. user_active_salon feeds
+    // get_user_salon_id(), which every staff RLS policy trusts, so a salon
+    // where the user is merely a client must never land there.
     const workspace = await resolveWorkspace(user.id);
-    const allSalonIds = [
-      ...workspace.businessContexts.map((c) => c.salonId),
-      ...workspace.clientContexts.map((c) => c.salonId),
-    ];
-    if (!allSalonIds.includes(salonId)) {
+    const staffSalonIds = workspace.businessContexts.map((c) => c.salonId);
+    if (!staffSalonIds.includes(salonId)) {
       return NextResponse.json({ error: 'Accesso negato' }, { status: 403 });
     }
 

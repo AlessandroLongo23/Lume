@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { toE164 } from '@/lib/utils/phone';
@@ -6,74 +7,32 @@ import { logActivity } from '@/lib/gateway/logActivity';
 import { canManageSalon, isSalonStaff } from '@/lib/auth/roles';
 import { pickAllowed } from '@/lib/utils/pickAllowed';
 import { createAdminClient, type AdminClient } from '@/lib/supabase/admin';
-import { isAuthUserOrphaned } from '@/lib/server/deleteSalonCascade';
+import { deleteUnusedLogins } from '@/lib/server/deleteSalonCascade';
+import { findLogin, loginLinks } from '@/lib/server/loginLinks';
 
 const CLIENT_BULK_WRITE_FIELDS = ['gender', 'isTourist', 'can_book_online'] as const;
 
 /**
- * Looks up an existing auth.users identity by email OR phone without creating
- * a new one. Checks the profiles table (owners/operators, email only — phone
- * is not denormalized there) and the clients table (any salon) for either
- * identifier. Returns the user_id if found, null otherwise.
+ * The login to link to a client card: the person's own, when they already use
+ * Lume elsewhere. `taken` means another card of this salon has it (a parent and
+ * a child with the same number): one login can't stand for two clients of the
+ * same salon, so the new card stays without one.
  */
-async function findExistingUserId(
+async function resolveLogin(
   supabaseAdmin: AdminClient,
-  params: { email: string | null; phonePrefix: string | null; phoneNumber: string | null },
-): Promise<string | null> {
-  const { email, phonePrefix, phoneNumber } = params;
-
-  if (email) {
-    const { data: profile } = await supabaseAdmin
-      .from('profiles')
-      .select('id')
-      .eq('email', email)
-      .maybeSingle();
-    if (profile?.id) return profile.id;
-
-    const { data: existingClient } = await supabaseAdmin
-      .from('clients')
-      .select('user_id')
-      .eq('email', email)
-      .not('user_id', 'is', null)
-      .limit(1)
-      .maybeSingle();
-    if (existingClient?.user_id) return existingClient.user_id;
-  }
-
-  if (phonePrefix && phoneNumber) {
-    const { data: existingClient } = await supabaseAdmin
-      .from('clients')
-      .select('user_id')
-      .eq('phonePrefix', phonePrefix)
-      .eq('phoneNumber', phoneNumber)
-      .not('user_id', 'is', null)
-      .limit(1)
-      .maybeSingle();
-    if (existingClient?.user_id) return existingClient.user_id;
-  }
-
-  return null;
+  salonId: string,
+  contact: { email: string | null; phone: string | null },
+): Promise<{ userId: string | null; taken: boolean }> {
+  const userId = await findLogin(supabaseAdmin, contact);
+  if (!userId) return { userId: null, taken: false };
+  const { cards } = await loginLinks(supabaseAdmin, userId);
+  const taken = cards.some((card) => card.salon_id === salonId);
+  return { userId: taken ? null : userId, taken };
 }
 
-/**
- * True when the login behind a client card belongs to that card alone: no other
- * card, no operator, no salon owner, no staff or platform-admin profile. Cards
- * are linked to existing logins by email, so without this check a salon could
- * change the login of someone else's owner. Failed lookups count as shared.
- */
-async function isLoginOnlyForClient(
-  supabaseAdmin: AdminClient,
-  userId: string,
-  clientId: string,
-): Promise<boolean> {
-  const results = await Promise.all([
-    supabaseAdmin.from('clients').select('id', { count: 'exact', head: true }).eq('user_id', userId).neq('id', clientId),
-    supabaseAdmin.from('operators').select('id', { count: 'exact', head: true }).eq('user_id', userId),
-    supabaseAdmin.from('salons').select('id', { count: 'exact', head: true }).eq('owner_id', userId),
-    supabaseAdmin.from('profiles').select('id', { count: 'exact', head: true }).eq('id', userId),
-    supabaseAdmin.from('user_salon_memberships').select('id', { count: 'exact', head: true }).eq('user_id', userId),
-  ]);
-  return results.every(({ count, error }) => !error && count === 0);
+/** Supabase refuses an email or phone that belongs to another login. */
+function isContactTakenError(error: { code?: string }): boolean {
+  return error.code === 'email_exists' || error.code === 'phone_exists';
 }
 
 export async function POST(request: NextRequest) {
@@ -121,13 +80,14 @@ export async function POST(request: NextRequest) {
     const hasContact = !!email || !!(phonePrefix && phoneNumber);
 
     if (hasContact && createAccount) {
-      userId = await findExistingUserId(supabaseAdmin, { email, phonePrefix, phoneNumber });
+      const phoneE164 = toE164(phonePrefix, phoneNumber);
+      const login = await resolveLogin(supabaseAdmin, profile.salon_id, { email, phone: phoneE164 });
+      userId = login.userId;
 
-      if (!userId) {
+      if (!userId && !login.taken) {
         // Supabase Auth requires email OR phone on createUser. We pass whichever
         // the operator provided (or both). The auto-generated password is shared
         // across both channels so the client can log in with either.
-        const phoneE164 = toE164(phonePrefix, phoneNumber);
         const createPayload: Parameters<typeof supabaseAdmin.auth.admin.createUser>[0] = {
           password: client.password,
           user_metadata: {
@@ -201,13 +161,8 @@ export async function POST(request: NextRequest) {
         await supabaseAdmin.auth.admin.deleteUser(createdAuthUserId);
       } catch { /* best-effort cleanup */ }
     }
-    const msg = error instanceof Error
-      ? error.message
-      : (error && typeof error === 'object' && 'message' in error)
-        ? String(error.message)
-        : 'Unknown error';
     console.error('Error creating client:', error);
-    return NextResponse.json({ success: false, error: msg }, { status: 500 });
+    return NextResponse.json({ success: false, error: 'Non è stato possibile creare il cliente. Riprova.' }, { status: 500 });
   }
 }
 
@@ -333,14 +288,14 @@ export async function PATCH(request: NextRequest) {
       }
 
       // Enforce "add-only" semantics
-      if (existing.email && newEmail !== existing.email) {
+      if (existing.email && newEmail?.toLowerCase() !== existing.email.toLowerCase()) {
         return NextResponse.json(
           { success: false, error: 'Non è possibile modificare o rimuovere l\'email esistente' },
           { status: 400 },
         );
       }
       const hasExistingPhone = !!(existing.phonePrefix && existing.phoneNumber);
-      if (hasExistingPhone && (newPrefix !== existing.phonePrefix || newNumber !== existing.phoneNumber)) {
+      if (hasExistingPhone && toE164(newPrefix, newNumber) !== toE164(existing.phonePrefix, existing.phoneNumber)) {
         return NextResponse.json(
           { success: false, error: 'Non è possibile modificare o rimuovere il telefono esistente' },
           { status: 400 },
@@ -359,9 +314,12 @@ export async function PATCH(request: NextRequest) {
 
       if (existing.user_id) {
         // Existing auth identity: append the new identifier, but only to a login
-        // that belongs to this card alone, and never over one it already has.
-        // Otherwise the contact is saved on the card and the login stays as is.
-        if (await isLoginOnlyForClient(supabaseAdmin, existing.user_id, existing.id)) {
+        // that belongs to this card alone, and never over one it already has:
+        // cards are linked to logins by email, so a salon could otherwise change
+        // the login of someone else's owner. In every other case the contact is
+        // saved on the card and the login stays as is.
+        const { isStaff, cards } = await loginLinks(supabaseAdmin, existing.user_id);
+        if (!isStaff && cards.every((card) => card.id === existing.id)) {
           const { data: login, error: loginError } = await supabaseAdmin.auth.admin.getUserById(existing.user_id);
           if (loginError) throw loginError;
 
@@ -376,23 +334,23 @@ export async function PATCH(request: NextRequest) {
               existing.user_id,
               authUpdate,
             );
-            if (authError) throw authError;
+            if (authError && !isContactTakenError(authError)) throw authError;
           }
         }
       } else {
         // No-auth client being promoted to a logged-in client. Reuse a
         // cross-salon identity if one matches, otherwise create one.
-        resolvedUserId = await findExistingUserId(supabaseAdmin, {
-          email: addingEmail ? newEmail! : null,
-          phonePrefix: addingPhone ? newPrefix! : null,
-          phoneNumber: addingPhone ? newNumber! : null,
+        const phoneE164 = addingPhone ? toE164(newPrefix, newNumber) : null;
+        const login = await resolveLogin(supabaseAdmin, profile.salon_id, {
+          email: addingEmail ? newEmail : null,
+          phone: phoneE164,
         });
+        resolvedUserId = login.userId;
 
-        if (!resolvedUserId) {
+        if (!resolvedUserId && !login.taken) {
           const password = typeof body.password === 'string' && body.password.length > 0
             ? body.password
-            : Math.random().toString(36).slice(2, 14);
-          const phoneE164 = addingPhone ? toE164(newPrefix!, newNumber!) : null;
+            : randomBytes(12).toString('base64url');
           const createPayload: Parameters<typeof supabaseAdmin.auth.admin.createUser>[0] = {
             password,
             user_metadata: { role: 'client' },
@@ -450,9 +408,8 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json({ success: false, error: 'Invalid action' }, { status: 400 });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Unknown error';
-    console.error('Error patching client:', msg);
-    return NextResponse.json({ success: false, error: msg }, { status: 500 });
+    console.error('Error patching client:', error);
+    return NextResponse.json({ success: false, error: "Errore durante l'aggiornamento." }, { status: 500 });
   }
 }
 
@@ -473,10 +430,9 @@ export async function DELETE(request: NextRequest) {
 
     const supabaseAdmin = createAdminClient();
 
-    // Look up user_ids for each target client (for orphan cleanup afterwards)
     const { data: clientsData, error: lookupError } = await supabaseAdmin
       .from('clients')
-      .select('id, user_id, firstName, lastName')
+      .select('id, firstName, lastName')
       .in('id', targetIds)
       .eq('salon_id', profile.salon_id);
     if (lookupError) throw lookupError;
@@ -485,52 +441,15 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Client not found' }, { status: 404 });
     }
 
-    const userIdsToCheck = clientsData
-      .map((c: { user_id: string | null }) => c.user_id)
-      .filter((u): u is string => !!u);
-
-    // 1. Collect all fiche IDs for these clients so we can cascade manually
-    const { data: clientFiches, error: fichesLookupError } = await supabaseAdmin
-      .from('fiches')
-      .select('id')
-      .in('client_id', targetIds)
-      .eq('salon_id', profile.salon_id);
-    if (fichesLookupError) throw fichesLookupError;
-
-    const ficheIds = (clientFiches ?? []).map((f: { id: string }) => f.id);
-
-    // 2. Delete fiche_services for those fiches (FK → fiches)
-    if (ficheIds.length > 0) {
-      const { error: ficheServicesError } = await supabaseAdmin
-        .from('fiche_services')
-        .delete()
-        .in('fiche_id', ficheIds);
-      if (ficheServicesError) throw ficheServicesError;
-    }
-
-    // 3. Delete fiches (FK → clients)
-    const { error: fichesError } = await supabaseAdmin
-      .from('fiches')
-      .delete()
-      .in('client_id', targetIds)
-      .eq('salon_id', profile.salon_id);
-    if (fichesError) throw fichesError;
-
-    // 4. Delete client rows
-    const { error: dbError } = await supabaseAdmin
-      .from('clients')
-      .delete()
-      .in('id', targetIds)
-      .eq('salon_id', profile.salon_id);
+    // Their appointments go with them, in one transaction. A login is deleted
+    // only when nothing else uses it: the same person may own or work in a
+    // salon, be a platform admin, or be a client of another salon.
+    const { data: deletedClients, error: dbError } = await supabaseAdmin.rpc('delete_clients', {
+      p_salon_id: profile.salon_id,
+      p_ids: targetIds,
+    });
     if (dbError) throw dbError;
-
-    // Delete a login only when nothing else uses it: the same person may own or
-    // work in a salon, be a platform admin, or be a client of another salon.
-    for (const userId of new Set(userIdsToCheck)) {
-      if (await isAuthUserOrphaned(supabaseAdmin, userId)) {
-        await supabaseAdmin.auth.admin.deleteUser(userId);
-      }
-    }
+    await deleteUnusedLogins(supabaseAdmin, deletedClients.map((c) => c.user_id));
 
     if (targetIds.length === 1) {
       const c = clientsData[0] as { firstName?: string | null; lastName?: string | null };
@@ -556,12 +475,7 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    const msg = error instanceof Error
-      ? error.message
-      : (error && typeof error === 'object' && 'message' in error)
-        ? String(error.message)
-        : 'Unknown error';
-    console.error('Error deleting client:', msg);
-    return NextResponse.json({ success: false, error: msg }, { status: 500 });
+    console.error('Error deleting client:', error);
+    return NextResponse.json({ success: false, error: "Errore durante l'eliminazione." }, { status: 500 });
   }
 }

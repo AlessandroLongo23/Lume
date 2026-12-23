@@ -6,6 +6,8 @@ import { useFicheServicesStore } from '@/lib/stores/fiche_services';
 import { useFichesStore } from '@/lib/stores/fiches';
 import { useOperatorUnavailabilitiesStore } from '@/lib/stores/operatorUnavailabilities';
 import { wouldBlockCollide, type ConflictResult } from '@/lib/utils/calendar-conflicts';
+import { isServiceOnDay } from '@/lib/utils/calendar-fiches';
+import { FicheStatus } from '@/lib/types/ficheStatus';
 import type { FicheService } from '@/lib/types/FicheService';
 import type { DaySchedule } from '@/lib/utils/operating-hours';
 
@@ -50,6 +52,14 @@ interface BeginResizeArgs {
 }
 
 /** Build a fiche_id → client_id map for cross-operator client-overlap detection. */
+/** Service lines that hold time: a cancelled booking has freed its slot. */
+function getActiveFicheServices(): FicheService[] {
+  const cancelled = new Set(
+    useFichesStore.getState().fiches.filter((f) => f.status === FicheStatus.CANCELLED).map((f) => f.id),
+  );
+  return useFicheServicesStore.getState().fiche_services.filter((fs) => !cancelled.has(fs.fiche_id));
+}
+
 function getFicheClientMap(): Map<string, string> {
   const fiches = useFichesStore.getState().fiches;
   const map = new Map<string, string>();
@@ -64,7 +74,7 @@ function originalSegment(ficheServiceId: string): PreviewSegment | null {
   if (!fs) return null;
   return {
     ficheServiceId: fs.id,
-    operatorId: fs.operator_id,
+    operatorId: fs.operator_id ?? '',
     start: new Date(fs.start_time),
     end: new Date(fs.end_time),
   };
@@ -166,7 +176,7 @@ export function useCalendarDrag({ getSchedule, pixelsPerSlot, timeStep, onDrop }
       const conflict = wouldBlockCollide({
         segments: preview,
         excludeFicheServiceIds: ctx.before.map((s) => s.ficheServiceId),
-        allFicheServices: useFicheServicesStore.getState().fiche_services,
+        allFicheServices: getActiveFicheServices(),
         schedule: getSchedule,
         clientId: ficheClientMap.get(ctx.ficheId) ?? null,
         ficheClientMap,
@@ -231,7 +241,7 @@ export function useCalendarDrag({ getSchedule, pixelsPerSlot, timeStep, onDrop }
         if (moved) {
           preview.push({
             ficheServiceId: neighbour.id,
-            operatorId: neighbour.operator_id,
+            operatorId: neighbour.operator_id ?? '',
             start: new Date(ctx.kind === 'resize-seam-up' ? newEnd : nStart),
             end: new Date(ctx.kind === 'resize-seam-up' ? nEnd : newStart),
           });
@@ -243,7 +253,11 @@ export function useCalendarDrag({ getSchedule, pixelsPerSlot, timeStep, onDrop }
         const ficheId = allFs.find((fs) => fs.id === seg.ficheServiceId)?.fiche_id;
         if (ficheId) {
           const sameFicheSameOp = allFs.filter(
-            (fs) => fs.fiche_id === ficheId && fs.operator_id === seg.operatorId && fs.id !== seg.ficheServiceId,
+            (fs) =>
+              fs.fiche_id === ficheId &&
+              fs.operator_id === seg.operatorId &&
+              fs.id !== seg.ficheServiceId &&
+              isServiceOnDay(fs, ctx.before[0].start),
           );
           const anchorOriginalStart = ctx.before[0].start.getTime();
           const anchorOriginalEnd = ctx.before[0].end.getTime();
@@ -258,7 +272,7 @@ export function useCalendarDrag({ getSchedule, pixelsPerSlot, timeStep, onDrop }
             if ((shiftRight && isLater) || (shiftLeft && isEarlier)) {
               preview.push({
                 ficheServiceId: fs.id,
-                operatorId: fs.operator_id,
+                operatorId: fs.operator_id ?? '',
                 start: new Date(fsStart + deltaMs),
                 end: new Date(fsEnd + deltaMs),
               });
@@ -271,7 +285,7 @@ export function useCalendarDrag({ getSchedule, pixelsPerSlot, timeStep, onDrop }
       const conflict = wouldBlockCollide({
         segments: preview,
         excludeFicheServiceIds: preview.map((p) => p.ficheServiceId),
-        allFicheServices: useFicheServicesStore.getState().fiche_services,
+        allFicheServices: getActiveFicheServices(),
         schedule: getSchedule,
         clientId: ficheClientMap.get(ctx.ficheId) ?? null,
         ficheClientMap,
@@ -288,7 +302,7 @@ export function useCalendarDrag({ getSchedule, pixelsPerSlot, timeStep, onDrop }
       if (args.services.length === 0) return;
       const before: PreviewSegment[] = args.services.map((fs) => ({
         ficheServiceId: fs.id,
-        operatorId: fs.operator_id,
+        operatorId: fs.operator_id ?? '',
         start: new Date(fs.start_time),
         end: new Date(fs.end_time),
       }));
@@ -349,7 +363,7 @@ export function useCalendarDrag({ getSchedule, pixelsPerSlot, timeStep, onDrop }
     (args: BeginResizeArgs) => {
       const before: PreviewSegment[] = [{
         ficheServiceId: args.service.id,
-        operatorId: args.service.operator_id,
+        operatorId: args.service.operator_id ?? '',
         start: new Date(args.service.start_time),
         end: new Date(args.service.end_time),
       }];

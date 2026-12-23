@@ -37,6 +37,7 @@ import { EditAbbonamentoModal } from './EditAbbonamentoModal';
 import { DeleteAbbonamentoModal } from './DeleteAbbonamentoModal';
 import { Abbonamento, type AbbonamentoStatus } from '@/lib/types/Abbonamento';
 import { Searchbar } from '@/lib/components/shared/ui/Searchbar';
+import { matchesWords } from '@/lib/utils/personSearch';
 
 // Status as a dot beside a neutral word: colour carries the state only.
 const STATUS_DOT: Record<AbbonamentoStatus, string> = {
@@ -76,8 +77,7 @@ export function AbbonamentiTable({ abbonamenti }: AbbonamentiTableProps) {
 
   const filteredData = useMemo(() => {
     if (!globalFilter.trim()) return abbonamenti;
-    const q = globalFilter.toLowerCase();
-    return abbonamenti.filter((a) => clientName(a.client_id).toLowerCase().includes(q));
+    return abbonamenti.filter((a) => matchesWords(clientName(a.client_id), globalFilter));
   }, [abbonamenti, globalFilter, clientName]);
 
   useEffect(() => {

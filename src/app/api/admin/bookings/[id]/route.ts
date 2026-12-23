@@ -3,7 +3,10 @@ import { createClient as createServerClient } from '@/lib/supabase/server';
 import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
 import { isSalonStaff, canManageSalon } from '@/lib/auth/roles';
 import { sendBookingEmail } from '@/lib/email/bookingConfirmation';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClient, type AdminClient } from '@/lib/supabase/admin';
+import { isJsonObject } from '@/lib/supabase/json';
+import type { Json } from '@/lib/supabase/types';
+import { requestOrigin } from '@/lib/utils/request-origin';
 
 // Sub-project G: staff-side approve / decline for online bookings.
 //
@@ -22,17 +25,6 @@ import { createAdminClient } from '@/lib/supabase/admin';
 //   * Updates fiche status via update_fiche_with_audit (audit row inserted).
 //   * Best-effort confirmation/decline email via Resend.
 
-// Honor the forwarded host so staging-domain previews don't mail-bomb
-// production cancel links.
-function publicOriginFromRequest(request: NextRequest): string {
-  const fwdHost = request.headers.get('x-forwarded-host');
-  if (fwdHost) {
-    const proto = request.headers.get('x-forwarded-proto') ?? 'https';
-    return `${proto}://${fwdHost}`;
-  }
-  return new URL(request.url).origin;
-}
-
 type BookingConfig = {
   approval_scope?: 'chosen_operator' | 'any_staff';
 };
@@ -44,18 +36,15 @@ type FicheRow = {
   datetime: string;
   client_id: string;
   cancel_token: string | null;
+  /** What the visitor typed on the web form. Null on bookings from the client app. */
+  booking_contact: Json;
 };
 
 type ServiceRow = {
-  operator_id: string;
-  service_id: string;
+  operator_id: string | null;
+  service_id: string | null;
   name: string | null;
   duration: number;
-};
-
-type ClientRow = {
-  email: string | null;
-  firstName: string;
 };
 
 type SalonRow = {
@@ -69,6 +58,7 @@ type SalonRow = {
   province: string | null;
   phone: string | null;
   booking_config: BookingConfig | null;
+  email_notifications: Json;
 };
 
 export async function POST(
@@ -108,7 +98,7 @@ export async function POST(
   // assertion below.
   const { data: fiche, error: ficheErr } = await admin
     .from('fiches')
-    .select('id, salon_id, status, datetime, client_id, cancel_token')
+    .select('id, salon_id, status, datetime, client_id, cancel_token, booking_contact')
     .eq('id', ficheId)
     .maybeSingle<FicheRow>();
   if (ficheErr || !fiche) {
@@ -136,7 +126,7 @@ export async function POST(
 
   const { data: salon, error: salonErr } = await admin
     .from('salons')
-    .select('name, slug, brand_color, logo_url, address, city, cap, province, phone, booking_config')
+    .select('name, slug, brand_color, logo_url, address, city, cap, province, phone, booking_config, email_notifications')
     .eq('id', fiche.salon_id)
     .maybeSingle<SalonRow>();
   if (salonErr || !salon) {
@@ -148,12 +138,10 @@ export async function POST(
   // 'chosen_operator': caller must be the operator on the booking, OR
   // anyone allowed to manage the salon (owner / impersonating admin).
   if (approvalScope === 'chosen_operator' && !canManageSalon(profile.role)) {
-    const { data: op, error: opErr } = await admin
-      .from('operators')
-      .select('user_id')
-      .eq('id', firstService.operator_id)
-      .maybeSingle<{ user_id: string | null }>();
-    if (opErr || op?.user_id !== profile.id) {
+    const { data: op } = firstService.operator_id
+      ? await admin.from('operators').select('user_id').eq('id', firstService.operator_id).maybeSingle()
+      : { data: null };
+    if (op?.user_id !== profile.id) {
       return NextResponse.json(
         { success: false, error: 'Solo l\'operatore assegnato (o il titolare) può gestire questa prenotazione.' },
         { status: 403 },
@@ -182,12 +170,8 @@ export async function POST(
   // Email is best-effort: a delivery failure must not bubble up as a booking
   // failure — the status change is already committed.
   let emailSent = false;
-  const { data: client } = await admin
-    .from('clients')
-    .select('email, "firstName"')
-    .eq('id', fiche.client_id)
-    .maybeSingle<ClientRow>();
-  if (client?.email) {
+  const recipient = await loadRecipient(admin, fiche);
+  if (recipient.email) {
     try {
       // Approved emails get the cancel link so the client can pull out
       // before the cancel window closes. Declined emails skip it — the
@@ -195,12 +179,12 @@ export async function POST(
       // null when slug or token is missing (older legacy bookings).
       const cancelUrl =
         action === 'approve' && salon.slug && fiche.cancel_token
-          ? `${publicOriginFromRequest(request)}/${salon.slug}/prenotazione/${fiche.cancel_token}`
+          ? `${requestOrigin(request)}/${salon.slug}/prenotazione/${fiche.cancel_token}`
           : null;
 
       await sendBookingEmail({
-        toEmail: client.email,
-        toFirstName: client.firstName,
+        toEmail: recipient.email,
+        toFirstName: recipient.firstName,
         variant: action === 'approve' ? 'approved' : 'declined',
         salon: {
           name: salon.name,
@@ -218,7 +202,7 @@ export async function POST(
           durationMinutes: firstService.duration,
         },
         cancelUrl,
-      });
+      }, salon);
       emailSent = true;
     } catch (err) {
       console.error('Booking approval/decline email failed:', err);
@@ -226,4 +210,27 @@ export async function POST(
   }
 
   return NextResponse.json({ success: true, status: newStatus, email_sent: emailSent });
+}
+
+/**
+ * Who asked for the booking. A web booking is answered at the address typed on
+ * the form: the phone may match the card of somebody else in the family.
+ */
+async function loadRecipient(
+  admin: AdminClient,
+  fiche: FicheRow,
+): Promise<{ email: string | null; firstName: string }> {
+  if (isJsonObject(fiche.booking_contact)) {
+    const { email, first_name: firstName } = fiche.booking_contact;
+    return {
+      email: typeof email === 'string' && email ? email : null,
+      firstName: typeof firstName === 'string' ? firstName : '',
+    };
+  }
+  const { data: client } = await admin
+    .from('clients')
+    .select('email, firstName')
+    .eq('id', fiche.client_id)
+    .maybeSingle();
+  return { email: client?.email ?? null, firstName: client?.firstName ?? '' };
 }

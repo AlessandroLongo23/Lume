@@ -18,12 +18,12 @@ import { useServiceCategoriesStore } from '@/lib/stores/service_categories';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
 import { Button } from '@/lib/components/shared/ui/Button';
 import { Service } from '@/lib/types/Service';
+import { serviceExportColumns } from './serviceExportColumns';
 import { CategoryBadge } from './CategoryBadge';
 import { DeleteServiceModal } from './DeleteServiceModal';
 import { Pagination } from '@/lib/components/admin/table/Pagination';
 import { ColumnPicker } from '@/lib/components/admin/table/ColumnPicker';
 import { ExportMenu } from '@/lib/components/shared/ui/ExportMenu';
-import type { ExportColumn } from '@/lib/utils/tableExport';
 import { useTableColumnPrefs } from '@/lib/hooks/useTableColumnPrefs';
 import { useFitPageSize } from '@/lib/hooks/useFitPageSize';
 import { Checkbox } from '@/lib/components/shared/ui/forms/Checkbox';
@@ -198,17 +198,8 @@ export function ServicesTable({ services, showArchived = false, usageCounts }: S
   const { columnVisibility, columnOrder, setColumnVisibility, setColumnOrder } =
     useTableColumnPrefs('services', columns);
 
-  const exportColumns: ExportColumn<Service>[] = useMemo(
-    () => [
-      { label: 'Nome', accessor: (s) => s.name },
-      { label: 'Categoria', accessor: (s) => categories.find((c) => c.id === s.category_id)?.name ?? '' },
-      { label: 'Durata (min)', accessor: (s) => s.duration },
-      { label: 'Prezzo (€)', accessor: (s) => s.price },
-      { label: 'Costo prodotti (€)', accessor: (s) => s.product_cost },
-      { label: 'Margine (€)', accessor: (s) => s.price - s.product_cost },
-      { label: 'Esecuzioni', accessor: (s) => usageCounts?.get(s.id) ?? 0 },
-      { label: 'Descrizione', accessor: (s) => s.description },
-    ],
+  const exportColumns = useMemo(
+    () => serviceExportColumns(categories, usageCounts),
     [categories, usageCounts],
   );
 
@@ -380,7 +371,7 @@ export function ServicesTable({ services, showArchived = false, usageCounts }: S
               ))}
             </thead>
             <tbody>
-              {isLoading ? (
+              {isLoading && services.length === 0 ? (
                 <tr>
                   <td
                     colSpan={columns.length + 1}
@@ -527,8 +518,8 @@ export function ServicesTable({ services, showArchived = false, usageCounts }: S
         mode="selected"
         cascadeNotice={
           <>
-            Verranno rimosse anche le fiche che contengono i servizi selezionati,
-            insieme a tutti gli altri servizi al loro interno.
+            Le fiche già esistenti restano com&apos;erano, con il nome e il prezzo dei servizi:
+            <strong> il bilancio non cambia</strong>.
           </>
         }
         onConfirm={async () => {

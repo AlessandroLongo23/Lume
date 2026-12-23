@@ -151,11 +151,11 @@ export async function DELETE(request: NextRequest) {
       .eq('salon_id', profile.salon_id)
       .single();
 
-    const { error: dbError } = await supabaseAdmin
-      .from('product_categories')
-      .delete()
-      .eq('id', id)
-      .eq('salon_id', profile.salon_id);
+    // Deletes the products in the category too; appointments keep their lines.
+    const { error: dbError } = await supabaseAdmin.rpc('delete_product_category', {
+      p_salon_id: profile.salon_id,
+      p_id: id,
+    });
     if (dbError) throw dbError;
 
     await logActivity({
@@ -171,8 +171,7 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Unknown error';
-    console.error('Error deleting product category:', msg);
-    return NextResponse.json({ success: false, error: msg }, { status: 500 });
+    console.error('Error deleting product category:', error);
+    return NextResponse.json({ success: false, error: "Errore durante l'eliminazione." }, { status: 500 });
   }
 }

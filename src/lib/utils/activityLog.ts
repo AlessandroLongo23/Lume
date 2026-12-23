@@ -193,7 +193,7 @@ function subjectPhrase(entry: ActivityLog): string {
 
   if (entry.entity_type === 'fiche_services') {
     const row = ficheServiceRow(entry.entity_id);
-    const svc = row ? byName(useServicesStore.getState().services, row.service_id) : null;
+    const svc = row?.name || null;
     const client = row ? ficheClientName(row.fiche_id) : null;
     let s = def ? 'il servizio' : 'un servizio';
     if (svc) s += ` ${svc}`;
@@ -203,7 +203,7 @@ function subjectPhrase(entry: ActivityLog): string {
 
   if (entry.entity_type === 'fiche_products') {
     const row = ficheProductRow(entry.entity_id);
-    const prod = row ? byName(useProductsStore.getState().products, row.product_id) : null;
+    const prod = row?.name || null;
     const client = row ? ficheClientName(row.fiche_id) : null;
     let s = def ? 'il prodotto' : 'un prodotto';
     if (prod) s += ` ${prod}`;

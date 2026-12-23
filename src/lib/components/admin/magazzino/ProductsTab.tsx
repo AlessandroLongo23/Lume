@@ -630,7 +630,7 @@ export function ProductsTab({ products, onAdd, showArchived = false }: ProductsT
               ))}
             </thead>
             <tbody>
-              {isLoading ? (
+              {isLoading && products.length === 0 ? (
                 <tr>
                   <td colSpan={columns.length + 1} className={tableMessageClass}>
                     Caricando prodotti...
@@ -765,8 +765,8 @@ export function ProductsTab({ products, onAdd, showArchived = false }: ProductsT
         mode="selected"
         cascadeNotice={
           <>
-            Verranno rimossi anche dagli ordini, dalle fiche e dai servizi che li utilizzano.
-            Lo storico dei prezzi e dei movimenti di magazzino andrà perso.
+            Le vendite già registrate nelle fiche restano, con nome e prezzo. I prodotti
+            vengono tolti dagli <strong>ordini ai fornitori</strong> e dai servizi che li utilizzano.
           </>
         }
         onConfirm={async () => {

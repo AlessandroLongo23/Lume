@@ -23,6 +23,7 @@ import { EmptyState } from '@/lib/components/shared/ui/EmptyState';
 import { useSubscriptionStore } from '@/lib/stores/subscription';
 import { canManageSalon } from '@/lib/auth/roles';
 import type { Operator } from '@/lib/types/Operator';
+import { formatPhone } from '@/lib/utils/phone';
 
 export default function OperatorDetailPage() {
   const params = useParams();
@@ -263,7 +264,7 @@ export default function OperatorDetailPage() {
                 {hasPhone ? (
                   <ContactRow
                     icon={Phone}
-                    value={`${operator.phonePrefix} ${operator.phoneNumber}`}
+                    value={formatPhone(operator.phonePrefix, operator.phoneNumber)}
                     emptyLabel="—"
                     onCopy={(v) => {
                       navigator.clipboard.writeText(v.replace(/\s+/g, ''));

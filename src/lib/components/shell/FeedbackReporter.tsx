@@ -49,7 +49,8 @@ export function FeedbackReporter() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   // Mounted on the first open and kept, so the modal can play its exit.
   const [modalMounted, setModalMounted] = useState(false);
-  const [pendingPath, setPendingPath] = useState<string | null>(null);
+  // One array per report: the modal resets its form whenever this prop changes.
+  const [pendingPaths, setPendingPaths] = useState<string[] | undefined>(undefined);
   const [showFlash, setShowFlash] = useState(false);
   const reduceMotion = useReducedMotion();
 
@@ -88,7 +89,7 @@ export function FeedbackReporter() {
       }
     }
 
-    setPendingPath(uploadedPath);
+    setPendingPaths(uploadedPath ? [uploadedPath] : undefined);
     setIsWorking(false);
     setModalMounted(true);
     setIsModalOpen(true);
@@ -96,7 +97,7 @@ export function FeedbackReporter() {
 
   const handleClose = () => {
     setIsModalOpen(false);
-    setPendingPath(null);
+    setPendingPaths(undefined);
   };
 
   // Keep the listeners stable while still calling the latest handler.
@@ -152,7 +153,7 @@ export function FeedbackReporter() {
           isOpen={isModalOpen}
           onClose={handleClose}
           initialType="bug"
-          initialImagePaths={pendingPath ? [pendingPath] : undefined}
+          initialImagePaths={pendingPaths}
         />
       )}
     </>

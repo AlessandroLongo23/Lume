@@ -256,7 +256,7 @@ export function FornitoriTab({ addTrigger }: FornitoriTabProps) {
                 ))}
               </thead>
               <tbody>
-                {isLoading ? (
+                {isLoading && suppliers.length === 0 ? (
                   <tr>
                     <td colSpan={columns.length + 1} className={tableMessageClass}>
                       Caricando fornitori...

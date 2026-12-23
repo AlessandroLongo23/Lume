@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
+import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
 import type Stripe from 'stripe';
 import { getStripe } from '@/lib/stripe/client';
 import { canManageSalon } from '@/lib/auth/roles';
@@ -46,27 +47,16 @@ async function resolveChargeId(invoice: Stripe.Invoice): Promise<string | null> 
 
 export async function GET() {
   try {
-    const supabase = await createServerClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      return NextResponse.json({ error: 'Non autenticato' }, { status: 401 });
+    const caller = await getCallerProfile(await createServerClient());
+    if (!caller || !canManageSalon(caller.role)) {
+      return NextResponse.json({ error: 'Solo il titolare può visualizzare le fatture.' }, { status: 403 });
     }
-
     const supabaseAdmin = createAdminClient();
-    const { data: profile } = await supabaseAdmin
-      .from('profiles')
-      .select('salon_id, role')
-      .eq('id', user.id)
-      .single();
-
-    if (!profile || !profile.salon_id || !canManageSalon(profile.role)) {
-      return NextResponse.json({ error: 'Solo il proprietario può visualizzare le fatture.' }, { status: 403 });
-    }
 
     const { data: salon } = await supabaseAdmin
       .from('salons')
       .select('stripe_customer_id')
-      .eq('id', profile.salon_id)
+      .eq('id', caller.salon_id)
       .single();
 
     if (!salon?.stripe_customer_id) {

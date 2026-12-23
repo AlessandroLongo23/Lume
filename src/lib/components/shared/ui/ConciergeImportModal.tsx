@@ -126,7 +126,13 @@ export function ConciergeImportModal({ isOpen, onClose, entity }: ConciergeImpor
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ files: filesPayload }),
     });
-    if (!res.ok) throw new Error('request failed');
+    if (res.ok) return;
+    // The host refuses a request over 4.5 MB before it reaches the route, with no JSON body.
+    if (res.status === 413) {
+      throw new Error('I file sono troppo pesanti per essere inviati insieme. Prova con un file alla volta, più leggero.');
+    }
+    const json: { error?: string } | null = await res.json().catch(() => null);
+    throw new Error(json?.error ?? 'I file non sono stati inviati. Riprova tra qualche minuto.');
   };
 
   const handleSubmit = async () => {

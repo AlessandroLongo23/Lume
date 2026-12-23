@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Maximize2, X } from 'lucide-react';
 import { Portal } from '@/lib/components/shared/ui/Portal';
 import { DURATION, EASE_OUT } from '@/lib/const/motion';
+import { useScrollLock } from '@/lib/hooks/useScrollLock';
 
 /**
  * Click-to-expand for tutorial screenshots. The inline thumbnail
@@ -75,12 +76,13 @@ export function ImageLightbox({
   const closeRef = useRef<HTMLButtonElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
 
-  // While open: lock body scroll, close on Escape, move focus to the close
+  useScrollLock(!!image);
+
+  // While open: close on Escape, move focus to the close
   // button, and return focus to the trigger on close.
   useEffect(() => {
     if (!image) return;
     restoreFocusRef.current = document.activeElement as HTMLElement | null;
-    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -88,7 +90,6 @@ export function ImageLightbox({
     const raf = requestAnimationFrame(() => closeRef.current?.focus());
     return () => {
       window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
       cancelAnimationFrame(raf);
       restoreFocusRef.current?.focus?.();
     };

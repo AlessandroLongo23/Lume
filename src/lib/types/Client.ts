@@ -3,6 +3,7 @@ import type { DataColumn } from './dataColumn';
 import type { Fiche } from './Fiche';
 import type { Gender } from './Gender';
 import type { Tables } from '@/lib/supabase/types';
+import { formatPhone } from '@/lib/utils/phone';
 
 export class Client {
   id: string;
@@ -71,24 +72,13 @@ export class Client {
   }
 
   getPhoneNumber(): string {
-    if (!this.hasPhone()) return '';
-    return `${this.phonePrefix} ${this.phoneNumber}`;
+    return formatPhone(this.phonePrefix, this.phoneNumber) ?? '';
   }
 
   getFiches(): Fiche[] {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { useFichesStore } = require('@/lib/stores/fiches');
     return useFichesStore.getState().fiches.filter((fiche: Fiche) => fiche.client_id === this.id);
-  }
-
-  getTreatmentHistory(): Fiche[] {
-    return this.getFiches()
-      .filter((f) => f.hasTreatmentData())
-      .sort((a, b) => new Date(b.datetime).getTime() - new Date(a.datetime).getTime());
-  }
-
-  getLastTreatment(): Fiche | null {
-    return this.getTreatmentHistory()[0] ?? null;
   }
 
   static dataColumns: DataColumn[] = [

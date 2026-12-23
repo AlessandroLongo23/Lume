@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
 import { AtSign, Lock } from 'lucide-react';
@@ -11,8 +11,11 @@ import { Button } from '@/lib/components/shared/ui/Button';
 import { Callout } from '@/lib/components/shared/ui/Callout';
 import { TextLink } from '@/lib/components/shared/ui/TextLink';
 import { AuthCard } from '@/lib/components/auth/AuthCard';
+import { SecondFactorForm } from '@/lib/components/auth/SecondFactorForm';
+import { isSecondFactorPending } from '@/lib/auth/pendingSecondFactor';
 import { DURATION } from '@/lib/const/motion';
 import { isEmailLike, normalizeLoginPhone } from '@/lib/utils/phone';
+import { sameSitePath } from '@/lib/utils/same-site-path';
 
 const AUTH_ERRORS: Record<string, string> = {
   'Invalid login credentials': 'Email o password non corretti.',
@@ -35,6 +38,25 @@ export default function LoginPage() {
   const [password, setPassword]   = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError]         = useState<string | null>(null);
+  const [needsCode, setNeedsCode] = useState(false);
+
+  // Someone who closed the page before the code is sent back here signed in
+  // half-way: go straight to the code.
+  useEffect(() => {
+    isSecondFactorPending().then((pending) => { if (pending) setNeedsCode(true); });
+  }, []);
+
+  async function enter() {
+    const result = await useWorkspaceStore.getState().resolve();
+    const next = sameSitePath(new URLSearchParams(window.location.search).get('next'), window.location.origin);
+    router.push(next ?? result.redirect);
+  }
+
+  async function handleBack() {
+    await supabase.auth.signOut({ scope: 'local' });
+    setPassword('');
+    setNeedsCode(false);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -63,9 +85,15 @@ export default function LoginPage() {
       return;
     }
 
-    const result = await useWorkspaceStore.getState().resolve();
-    router.push(result.redirect);
+    if (await isSecondFactorPending()) {
+      setNeedsCode(true);
+      setIsLoading(false);
+      return;
+    }
+    await enter();
   }
+
+  if (needsCode) return <SecondFactorForm onVerified={enter} onCancel={handleBack} />;
 
   return (
     <AuthCard
@@ -100,6 +128,9 @@ export default function LoginPage() {
             required
             autoComplete="current-password"
           />
+          <p className="mt-2 text-right text-sm">
+            <TextLink href="/forgot-password">Password dimenticata?</TextLink>
+          </p>
         </div>
 
         <AnimatePresence>

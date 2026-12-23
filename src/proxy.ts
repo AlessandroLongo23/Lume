@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { needsSecondFactor } from '@/lib/auth/session';
 import { isAdmin } from '@/lib/gateway/admins';
 
 export async function proxy(request: NextRequest) {
@@ -30,7 +31,8 @@ export async function proxy(request: NextRequest) {
   // returned unchanged so the refreshed cookie is forwarded to the browser.
   const { data: { user } } = await supabase.auth.getUser();
 
-  if (!user) {
+  // The login page asks for the code when the session still owes it.
+  if (!user || (await needsSecondFactor(supabase, user))) {
     const url = request.nextUrl.clone();
     url.pathname = '/login';
     return NextResponse.redirect(url);

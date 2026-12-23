@@ -22,16 +22,19 @@ export function AbbonamentoUsageList({ abbonamento }: AbbonamentoUsageListProps)
   const rows = useMemo(() => {
     return fiche_services
       .filter((fs) => fs.abbonamento_id === abbonamento.id)
-      .map((fs) => {
-        const fiche = fiches.find((f) => f.id === fs.fiche_id);
+      .map((fs) => ({ fs, fiche: fiches.find((f) => f.id === fs.fiche_id) }))
+      // A cancelled appointment gives its session back.
+      .filter(({ fiche }) => fiche?.status !== 'cancelled')
+      .map(({ fs, fiche }) => {
         const service = services.find((s) => s.id === fs.service_id);
         const operator = operators.find((o) => o.id === fs.operator_id);
         return {
           id: fs.id,
           when: fs.start_time,
-          serviceName: service?.name ?? 'Servizio sconosciuto',
+          serviceName: service?.name ?? fs.name,
           operatorName: operator ? `${operator.firstName} ${operator.lastName}` : '—',
-          ficheStatus: fiche?.status ?? 'created',
+          // Sessions older than the loaded period have no fiche here: say nothing about them.
+          isPending: !!fiche && fiche.status !== 'completed',
         };
       })
       .sort((a, b) => new Date(b.when).getTime() - new Date(a.when).getTime());
@@ -61,7 +64,7 @@ export function AbbonamentoUsageList({ abbonamento }: AbbonamentoUsageListProps)
                 <span className="text-xs text-[var(--lume-text-secondary)] tabular-nums">
                   {new Date(r.when).toLocaleDateString('it-IT')}
                 </span>
-                {r.ficheStatus !== 'completed' && (
+                {r.isPending && (
                   <StatusDot tone="warning" className="text-2xs text-[var(--lume-text-secondary)]">In sospeso</StatusDot>
                 )}
               </div>

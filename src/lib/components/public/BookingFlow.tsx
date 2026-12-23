@@ -58,6 +58,8 @@ export function BookingFlow({
   const [date, setDate] = useState<Date | null>(null);
   const [slot, setSlot] = useState<AvailableSlot | null>(null);
   const [identity, setIdentity] = useState<BookingIdentity | null>(null);
+  // Survives going back to change the service or the time.
+  const [typedIdentity, setTypedIdentity] = useState<BookingIdentity | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState<ConfirmedState | null>(null);
@@ -82,31 +84,37 @@ export function BookingFlow({
     : 'review';
 
   // Editing collapses subsequent state so the visitor always picks a fresh
-  // operator/date/slot — the previous choices may not be valid anymore.
+  // operator/date/slot — the previous choices may not be valid anymore. An
+  // error about the old choice goes away with it.
   const editService = () => {
     setService(null);
     setOperator(undefined);
     setDate(null);
     setSlot(null);
     setIdentity(null);
+    setSubmitError(null);
   };
   const editOperator = () => {
     setOperator(undefined);
     setDate(null);
     setSlot(null);
     setIdentity(null);
+    setSubmitError(null);
   };
   const editDate = () => {
     setDate(null);
     setSlot(null);
     setIdentity(null);
+    setSubmitError(null);
   };
   const editSlot = () => {
     setSlot(null);
     setIdentity(null);
+    setSubmitError(null);
   };
   const editIdentity = () => {
     setIdentity(null);
+    setSubmitError(null);
   };
 
   const submit = async () => {
@@ -272,11 +280,15 @@ export function BookingFlow({
         >
           {currentStep === 'identity' && (
             <IdentityForm
-              salonId={salon.id}
+              slug={slug}
               accessMode={accessMode}
               guestEmailRequired={guestEmailRequired}
               requireApproval={requireApproval}
-              onSubmit={(id) => setIdentity(id)}
+              initial={typedIdentity}
+              onSubmit={(id) => {
+                setTypedIdentity(id);
+                setIdentity(id);
+              }}
             />
           )}
         </StepCard>

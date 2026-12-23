@@ -154,53 +154,11 @@ export async function DELETE(request: NextRequest) {
       .eq('salon_id', profile.salon_id)
       .single();
 
-    // Cascade: find services in this category, their fiche_services, fiches, then services, then category
-    const { data: services, error: sErr } = await supabaseAdmin
-      .from('services')
-      .select('id')
-      .eq('category_id', id)
-      .eq('salon_id', profile.salon_id);
-    if (sErr) throw sErr;
-
-    const serviceIds = (services ?? []).map((s: { id: string }) => s.id);
-
-    if (serviceIds.length > 0) {
-      const { data: ficheServices, error: fsErr } = await supabaseAdmin
-        .from('fiche_services')
-        .select('fiche_id')
-        .in('service_id', serviceIds);
-      if (fsErr) throw fsErr;
-
-      const ficheIds = [...new Set((ficheServices ?? []).map((fs: { fiche_id: string }) => fs.fiche_id))];
-
-      if (ficheIds.length > 0) {
-        const { error: fsDelErr } = await supabaseAdmin
-          .from('fiche_services')
-          .delete()
-          .in('fiche_id', ficheIds);
-        if (fsDelErr) throw fsDelErr;
-
-        const { error: fDelErr } = await supabaseAdmin
-          .from('fiches')
-          .delete()
-          .in('id', ficheIds)
-          .eq('salon_id', profile.salon_id);
-        if (fDelErr) throw fDelErr;
-      }
-
-      const { error: svDelErr } = await supabaseAdmin
-        .from('services')
-        .delete()
-        .in('id', serviceIds)
-        .eq('salon_id', profile.salon_id);
-      if (svDelErr) throw svDelErr;
-    }
-
-    const { error: dbError } = await supabaseAdmin
-      .from('service_categories')
-      .delete()
-      .eq('id', id)
-      .eq('salon_id', profile.salon_id);
+    // Deletes the services in the category too; appointments keep their lines.
+    const { error: dbError } = await supabaseAdmin.rpc('delete_service_category', {
+      p_salon_id: profile.salon_id,
+      p_id: id,
+    });
     if (dbError) throw dbError;
 
     await logActivity({
@@ -216,8 +174,7 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Unknown error';
-    console.error('Error deleting service category:', msg);
-    return NextResponse.json({ success: false, error: msg }, { status: 500 });
+    console.error('Error deleting service category:', error);
+    return NextResponse.json({ success: false, error: "Errore durante l'eliminazione." }, { status: 500 });
   }
 }

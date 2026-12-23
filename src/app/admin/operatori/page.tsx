@@ -101,8 +101,9 @@ export default function OperatoriPage() {
         count={operators.length}
         cascadeNotice={
           <>
-            Le fiche già esistenti verranno mantenute, ma i servizi associati non risulteranno
-            più collegati ad alcun operatore.
+            La scheda del titolare resta. Le fiche passate restano in bilancio, senza il nome
+            dell&apos;operatore. Se un operatore ha ancora <strong>appuntamenti in agenda</strong>, prima
+            vanno spostati o annullati.
           </>
         }
         onConfirm={deleteAllOperators}
@@ -127,7 +128,8 @@ export default function OperatoriPage() {
           }
         />
 
-        {isLoading ? (
+        {/* Skeleton on the first load only: a realtime refetch must not unmount the list and its filters. */}
+        {isLoading && operators.length === 0 ? (
           <TableSkeleton />
         ) : operators.length === 0 ? (
           <EmptyState

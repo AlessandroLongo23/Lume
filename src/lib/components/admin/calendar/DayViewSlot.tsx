@@ -7,6 +7,7 @@ import { useOperatorUnavailabilitiesStore } from '@/lib/stores/operatorUnavailab
 import { CALENDAR_CONFIG } from '@/lib/utils/calendar-config';
 import { remToPx } from '@/lib/utils/uiScale';
 import { computeLanes, FULL_WIDTH, type LaneItem, type LanePlacement } from '@/lib/utils/calendar-lanes';
+import { isServiceOnDay } from '@/lib/utils/calendar-fiches';
 import { FicheBlock } from './FicheBlock';
 import { UnavailabilityBlock } from './UnavailabilityBlock';
 import type { Fiche } from '@/lib/types/Fiche';
@@ -72,10 +73,11 @@ function runKey(fiche: Fiche, run: FicheService[]): string {
   return `${fiche.id}-${run[0].id}`;
 }
 
-function operatorRuns(fiche: Fiche, operatorId: string): FicheService[][] {
+/** This operator's services of the fiche on the column's day, as contiguous runs. */
+function operatorRuns(fiche: Fiche, operatorId: string, day: Date): FicheService[][] {
   const opServices = fiche
     .getFicheServices()
-    .filter((fs) => fs.operator_id === operatorId)
+    .filter((fs) => fs.operator_id === operatorId && isServiceOnDay(fs, day))
     .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime());
   return computeRuns(opServices);
 }
@@ -110,7 +112,7 @@ export function DayViewSlot({
   const slotFiches = useMemo(() => {
     const slotMinutes = getTimeAsMinutes(datetime);
     return fiches.filter((fiche) => {
-      const operatorServices = fiche.getFicheServices().filter((fs) => fs.operator_id === operator.id);
+      const operatorServices = operatorRuns(fiche, operator.id, datetime).flat();
       if (operatorServices.length === 0) return false;
       return operatorServices.some((fs) => {
         const start = getTimeAsMinutes(new Date(fs.start_time));
@@ -129,7 +131,7 @@ export function DayViewSlot({
     const remMs = (rem: number) => (rem / 2) * timeStep * 60_000;
     const items: LaneItem[] = [];
     for (const fiche of fiches) {
-      for (const run of operatorRuns(fiche, operator.id)) {
+      for (const run of operatorRuns(fiche, operator.id, datetime)) {
         items.push({
           key: runKey(fiche, run),
           start: new Date(run[0].start_time).getTime(),
@@ -143,7 +145,7 @@ export function DayViewSlot({
       }
     }
     return computeLanes(items);
-  }, [fiches, operator.id, timeStep]);
+  }, [fiches, operator.id, datetime, timeStep]);
 
   // Runs (contiguous chains) of this operator's services for each fiche that
   // start within THIS slot. Each run renders as its own FicheBlock.
@@ -151,7 +153,7 @@ export function DayViewSlot({
     const slotMinutes = getTimeAsMinutes(datetime);
     const out: RunStartingHere[] = [];
     for (const fiche of slotFiches) {
-      const runs = operatorRuns(fiche, operator.id);
+      const runs = operatorRuns(fiche, operator.id, datetime);
       const totalServicesInFiche = fiche.getFicheServices().length;
       for (const run of runs) {
         const runStart = getTimeAsMinutes(new Date(run[0].start_time));

@@ -1,47 +1,37 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import type Stripe from 'stripe';
 import { createClient as createServerClient } from '@/lib/supabase/server';
+import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
 import { getStripe } from '@/lib/stripe/client';
 import { canManageSalon } from '@/lib/auth/roles';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { requestOrigin } from '@/lib/utils/request-origin';
 
-export async function POST() {
+export async function POST(request: NextRequest) {
   try {
-    const supabase = await createServerClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      return NextResponse.json({ error: 'Non autenticato' }, { status: 401 });
+    const caller = await getCallerProfile(await createServerClient());
+    if (!caller || !canManageSalon(caller.role)) {
+      return NextResponse.json({ error: 'Solo il titolare può gestire l\'abbonamento.' }, { status: 403 });
     }
-
     const supabaseAdmin = createAdminClient();
-    const { data: profile } = await supabaseAdmin
-      .from('profiles')
-      .select('salon_id, role')
-      .eq('id', user.id)
-      .single();
-
-    if (!profile || !profile.salon_id || !canManageSalon(profile.role)) {
-      return NextResponse.json({ error: 'Solo il proprietario può gestire l\'abbonamento.' }, { status: 403 });
-    }
 
     const { data: salon } = await supabaseAdmin
       .from('salons')
-      .select('stripe_customer_id, stripe_subscription_id, subscription_status')
-      .eq('id', profile.salon_id)
+      .select('stripe_customer_id')
+      .eq('id', caller.salon_id)
       .single();
 
     if (!salon?.stripe_customer_id) {
       return NextResponse.json({ error: 'Nessun abbonamento attivo.' }, { status: 400 });
     }
 
-    const origin = process.env.NEXT_PUBLIC_APP_URL || '';
     const stripe = getStripe();
 
     // Plan and interval changes go through /api/stripe/change-plan, which
     // knows the operator tiers; the portal is for card, invoices and VAT data.
     const params: Stripe.BillingPortal.SessionCreateParams = {
       customer: salon.stripe_customer_id,
-      return_url: `${origin}/admin/subscribe`,
+      return_url: `${requestOrigin(request)}/admin/subscribe`,
     };
 
     const session = await stripe.billingPortal.sessions.create(params);

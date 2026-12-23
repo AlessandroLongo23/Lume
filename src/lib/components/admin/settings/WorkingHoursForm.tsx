@@ -11,14 +11,25 @@ import { FormInput } from '@/lib/components/shared/ui/forms/FormInput';
 import type { OperatingHourDay } from '@/lib/stores/salonSettings';
 
 const shiftSchema = z.object({
-  start: z.string().regex(/^\d{2}:\d{2}$/),
-  end: z.string().regex(/^\d{2}:\d{2}$/),
+  start: z.string().regex(/^\d{2}:\d{2}$/, "Inserisci l'orario."),
+  end: z.string().regex(/^\d{2}:\d{2}$/, "Inserisci l'orario."),
 });
 
 const daySchema = z.object({
   day: z.number().min(0).max(6),
   isOpen: z.boolean(),
   shifts: z.array(shiftSchema),
+}).superRefine((day, ctx) => {
+  // A closed day keeps its shifts for when it opens again: not checked.
+  if (!day.isOpen) return;
+  day.shifts.forEach((shift, i) => {
+    // "HH:mm" compares in time order.
+    if (shift.end <= shift.start) {
+      ctx.addIssue({ code: 'custom', path: ['shifts', i, 'end'], message: "La fine deve essere dopo l'inizio." });
+    } else if (day.shifts.some((o, j) => j < i && o.start < shift.end && shift.start < o.end)) {
+      ctx.addIssue({ code: 'custom', path: ['shifts', i, 'end'], message: 'Si sovrappone a un’altra fascia.' });
+    }
+  });
 });
 
 const schema = z.object({
@@ -87,10 +98,11 @@ export function WorkingHoursForm({
 
   const {
     control,
+    getValues,
     handleSubmit,
     register,
     reset,
-    formState: { isDirty },
+    formState: { isDirty, errors },
   } = useForm<Schema>({
     resolver: zodResolver(schema),
     defaultValues: { operating_hours: sortToWeekOrder(initialValue) },
@@ -112,27 +124,29 @@ export function WorkingHoursForm({
     }
   };
 
+  // The three handlers below read the day with getValues: `fields` keeps the
+  // times as they were before the user typed in the inputs.
   const toggleDay = (index: number) => {
     if (readOnly) return;
-    const { id: _id, ...rest } = fields[index] as typeof fields[number] & { id: string };
-    const willOpen = !rest.isOpen;
+    const day = getValues(`operating_hours.${index}`);
+    const willOpen = !day.isOpen;
     update(index, {
-      ...rest,
+      ...day,
       isOpen: willOpen,
-      shifts: willOpen && rest.shifts.length === 0 ? [{ start: '09:00', end: '18:00' }] : rest.shifts,
+      shifts: willOpen && day.shifts.length === 0 ? [{ start: '09:00', end: '18:00' }] : day.shifts,
     });
   };
 
   const addShift = (index: number) => {
     if (readOnly) return;
-    const { id: _id, ...rest } = fields[index] as typeof fields[number] & { id: string };
-    update(index, { ...rest, shifts: [...rest.shifts, { start: '09:00', end: '18:00' }] });
+    const day = getValues(`operating_hours.${index}`);
+    update(index, { ...day, shifts: [...day.shifts, { start: '09:00', end: '18:00' }] });
   };
 
   const removeShift = (dayIndex: number, shiftIndex: number) => {
     if (readOnly) return;
-    const { id: _id, ...rest } = fields[dayIndex] as typeof fields[number] & { id: string };
-    update(dayIndex, { ...rest, shifts: rest.shifts.filter((_, i) => i !== shiftIndex) });
+    const day = getValues(`operating_hours.${dayIndex}`);
+    update(dayIndex, { ...day, shifts: day.shifts.filter((_, i) => i !== shiftIndex) });
   };
 
   return (
@@ -178,8 +192,12 @@ export function WorkingHoursForm({
                     <span className="inline-block pt-1.5 text-sm text-[var(--lume-text-muted)]">Chiuso</span>
                   ) : (
                     <div className="flex flex-col gap-2">
-                      {field.shifts.map((_, shiftIndex) => (
-                        <div key={shiftIndex} className="flex items-center gap-2">
+                      {field.shifts.map((_, shiftIndex) => {
+                        const shiftErrors = errors.operating_hours?.[index]?.shifts?.[shiftIndex];
+                        const message = shiftErrors?.start?.message ?? shiftErrors?.end?.message;
+                        return (
+                        <div key={shiftIndex} className="flex flex-col gap-1">
+                        <div className="flex items-center gap-2">
                           <FormInput
                             type="time"
                             lang="it"
@@ -213,7 +231,10 @@ export function WorkingHoursForm({
                             </Button>
                           )}
                         </div>
-                      ))}
+                        {message && <p role="alert" className="text-xs text-danger-strong">{message}</p>}
+                        </div>
+                        );
+                      })}
 
                       {!readOnly && field.shifts.length < 3 && (
                         <Button

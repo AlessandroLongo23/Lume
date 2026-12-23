@@ -59,15 +59,15 @@ export function DeleteProductModal({ isOpen, onClose, selectedProduct }: DeleteP
       confirmPhrase={selectedProduct?.name ?? ''}
       warning={
         <>
-          <strong>Attenzione:</strong> eliminando il prodotto <strong>{selectedProduct?.name}</strong> verranno
-          cancellati permanentemente il prodotto e <strong>tutte le righe ordine/fiche collegate</strong>. Questa
-          operazione <strong>non potrà essere annullata</strong>.
+          <strong>Attenzione:</strong> il prodotto <strong>{selectedProduct?.name}</strong> sparirà dal magazzino e{' '}
+          <strong>dagli ordini ai fornitori</strong>, e non potrà essere recuperato. Le vendite già registrate nelle
+          fiche restano, con nome e prezzo.
         </>
       }
       tip={!isArchived && (
         <>
-          <strong>Consiglio:</strong> usa <strong>Archivia</strong> per nascondere il prodotto mantenendo intatto lo
-          storico dati.
+          <strong>Consiglio:</strong> usa <strong>Archivia</strong> per nascondere il prodotto senza toccare gli
+          ordini.
         </>
       )}
       alternative={isArchived ? undefined : { label: 'Archivia', icon: Archive, onClick: handleArchive }}

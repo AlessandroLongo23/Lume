@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/gateway/requireAdmin';
-import { deleteSalonCascade, isAuthUserOrphaned } from '@/lib/server/deleteSalonCascade';
+import { deleteSalon } from '@/lib/server/deleteSalonCascade';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export async function PATCH(
@@ -49,7 +49,7 @@ export async function DELETE(
   try {
     const { data: salon, error: salonErr } = await admin
       .from('salons')
-      .select('name, owner_id')
+      .select('name')
       .eq('id', id)
       .single();
     if (salonErr || !salon) {
@@ -62,16 +62,11 @@ export async function DELETE(
       return NextResponse.json({ error: 'Il nome del salone non corrisponde' }, { status: 400 });
     }
 
-    const { ownerId } = await deleteSalonCascade(id, admin);
-
-    if (ownerId && await isAuthUserOrphaned(admin, ownerId)) {
-      await admin.auth.admin.deleteUser(ownerId);
-    }
+    await deleteSalon(admin, id);
 
     return NextResponse.json({ ok: true });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Errore imprevisto';
     console.error('Platform salon delete failed:', error);
-    return NextResponse.json({ error: 'Eliminazione fallita: ' + msg }, { status: 500 });
+    return NextResponse.json({ error: 'Eliminazione fallita. Riprova.' }, { status: 500 });
   }
 }

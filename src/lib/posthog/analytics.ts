@@ -33,11 +33,19 @@ export function startAnalytics(): Promise<PostHog | null> {
   });
 }
 
-/** Consent withdrawn: stop capturing and drop the stored identity. */
+/**
+ * Consent withdrawn: drop the stored identity and stop capturing. reset() also
+ * erases a stored opt-out, so it goes first. Chained on `loading` to cover a
+ * withdrawal made while the library is still downloading.
+ */
 export function stopAnalytics() {
-  if (!client) return;
-  client.opt_out_capturing();
-  client.reset();
+  void loading?.then(
+    (posthog) => {
+      posthog?.reset();
+      posthog?.opt_out_capturing();
+    },
+    () => {},
+  );
 }
 
 /** Sends an event when analytics is running; without consent it is dropped. */
@@ -50,5 +58,7 @@ export function identify(userId: string, properties?: Record<string, unknown>) {
 }
 
 export function resetIdentity() {
+  // Once opted out the identity is already gone, and reset() would opt back in.
+  if (client?.has_opted_out_capturing()) return;
   client?.reset();
 }

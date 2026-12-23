@@ -8,7 +8,7 @@
  * No IO, no Anthropic — pure function so it can be unit-tested in isolation.
  */
 
-import { parseNumber, parseInteger, parseBool } from './transforms';
+import { parseNumber, parseInteger, parseBool, parseDuration } from './transforms';
 import type {
   SmartCondition,
   SmartAssignment,
@@ -68,13 +68,15 @@ function runAssignments(cell: string, assignments: SmartAssignment[]): Record<st
     if (Object.prototype.hasOwnProperty.call(a, 'literal')) {
       out[a.destField] = a.literal as unknown;
     } else {
-      out[a.destField] = coerce(cell, a.parser);
+      out[a.destField] = coerce(cell, a.parser, a.destField);
     }
   }
   return out;
 }
 
-function coerce(cell: string, parser: ValueParser): unknown {
+function coerce(cell: string, parser: ValueParser, destField: string): unknown {
+  // The mapper picks 'integer' for durations, which would read '1:30' as 130.
+  if (destField === 'duration' && (parser === 'integer' || parser === 'number')) return parseDuration(cell);
   switch (parser) {
     case 'string': {
       const t = cell.trim();

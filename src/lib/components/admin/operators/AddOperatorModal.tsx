@@ -53,10 +53,7 @@ export function AddOperatorModal({ isOpen, onClose }: AddOperatorModalProps) {
     try {
       const payload = willCreateAccount ? { ...op } : { ...op, password: '' };
       const result = await addOperator(payload);
-      const msg = result.invited
-        ? "Se l'email è già registrata su Lume, l'operatore riceverà un invito a unirsi al tuo salone. Altrimenti, l'account è stato creato con la password indicata."
-        : 'Operatore aggiunto con successo';
-      messagePopup.getState().success(msg);
+      messagePopup.getState().success(result.inviteMessage ?? 'Operatore aggiunto con successo');
       // Advances an interactive guide's "save" step on a successful create.
       emitTourEvent('operator:created');
       onClose();
@@ -124,8 +121,7 @@ export function AddOperatorModal({ isOpen, onClose }: AddOperatorModalProps) {
                   invalid={invalid}
                   prefixCode={op.phonePrefix}
                   phoneNumber={op.phoneNumber}
-                  onPrefixChange={(v) => set('phonePrefix', v)}
-                  onPhoneChange={(v) => set('phoneNumber', v)}
+                  onChange={(phonePrefix, phoneNumber) => setOp((o) => ({ ...o, phonePrefix, phoneNumber }))}
                 />
               )}
             </Field>

@@ -29,21 +29,11 @@ export default function RegisterPage() {
     const { logoFile } = useOnboardingStore.getState();
     if (logoFile && salonId) {
       try {
-        const ext = logoFile.type === 'image/svg+xml' ? 'svg' : logoFile.type.split('/')[1];
-        const path = `${salonId}/logo.${ext}`;
-        const { error: uploadError } = await supabase.storage
-          .from('salon-logos')
-          .upload(path, logoFile, { upsert: true, contentType: logoFile.type });
-        if (!uploadError) {
-          const { data: { publicUrl } } = supabase.storage
-            .from('salon-logos')
-            .getPublicUrl(path);
-          await fetch('/api/salon/logo', {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ logoUrl: publicUrl }),
-          });
-        }
+        const form = new FormData();
+        form.append('kind', 'logo');
+        form.append('file', logoFile);
+        const res = await fetch('/api/settings/branding', { method: 'POST', body: form });
+        if (!res.ok) console.error('Logo upload failed (non-fatal):', res.status);
       } catch (e) {
         console.error('Logo upload failed (non-fatal):', e);
       }

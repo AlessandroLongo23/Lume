@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createClient as createServerClient } from '@/lib/supabase/server';
-import { deleteSalonCascade, isAuthUserOrphaned } from '@/lib/server/deleteSalonCascade';
+import { getSessionUser } from '@/lib/auth/session';
+import { deleteSalon } from '@/lib/server/deleteSalonCascade';
+import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
 import { canManageSalon } from '@/lib/auth/roles';
 import { createAdminClient } from '@/lib/supabase/admin';
 
@@ -19,24 +21,18 @@ export async function DELETE(request: NextRequest) {
     }
 
     const supabase = await createServerClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await getSessionUser(supabase);
     if (!user) return NextResponse.json({ error: 'Non autenticato' }, { status: 401 });
 
     const admin = createAdminClient();
 
-    const { data: profile } = await admin
-      .from('profiles')
-      .select('salon_id, role')
-      .eq('id', user.id)
-      .single();
-
-    if (!profile || !canManageSalon(profile.role)) {
+    // The salon the person is working in now; with several salons it can differ
+    // from the one on their profile. Only its owner may delete it (checked below).
+    const caller = await getCallerProfile(supabase);
+    if (!caller || !canManageSalon(caller.role)) {
       return NextResponse.json({ error: 'Non autorizzato' }, { status: 403 });
     }
-
-    // Use the profile's own salon: only its owner may delete it (checked below).
-    const salonId = profile.salon_id;
-    if (!salonId) return NextResponse.json({ error: 'Salone non trovato' }, { status: 404 });
+    const salonId = caller.salon_id;
 
     const { data: salon } = await admin
       .from('salons')
@@ -54,21 +50,11 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Il nome del salone non corrisponde' }, { status: 400 });
     }
 
-    await deleteSalonCascade(salonId, admin);
-
-    if (await isAuthUserOrphaned(admin, user.id)) {
-      await admin.auth.admin.deleteUser(user.id);
-    }
+    await deleteSalon(admin, salonId);
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    const msg =
-      error instanceof Error
-        ? error.message
-        : error && typeof error === 'object' && 'message' in error
-          ? String((error as { message: unknown }).message)
-          : 'Errore imprevisto';
     console.error('Delete workspace error:', error);
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ error: 'Eliminazione non riuscita. Riprova.' }, { status: 500 });
   }
 }

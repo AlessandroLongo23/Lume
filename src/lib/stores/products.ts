@@ -87,6 +87,7 @@ export const useProductsStore = create<ProductsState>((set, get) => ({
     });
     const result = await response.json();
     if (!result.success) throw new Error(result.error);
+    set((s) => ({ products: s.products.filter((row) => row.id !== id) }));
   },
 
   deleteAllProducts: async () => {

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Archive } from 'lucide-react';
 import { DeleteModal } from '@/lib/components/shared/ui/modals/DeleteModal';
 import { useServiceCategoriesStore } from '@/lib/stores/service_categories';
+import { useServicesStore } from '@/lib/stores/services';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
 import type { ServiceCategory } from '@/lib/types/ServiceCategory';
 
@@ -17,6 +18,7 @@ export function DeleteCategoryModal({ isOpen, onClose, category }: DeleteCategor
   const deleteCategory = useServiceCategoriesStore((s) => s.deleteServiceCategory);
   const archiveCategory = useServiceCategoriesStore((s) => s.archiveServiceCategory);
   const fetchCategories = useServiceCategoriesStore((s) => s.fetchServiceCategories);
+  const fetchServices = useServicesStore((s) => s.fetchServices);
   const [busy, setBusy] = useState(false);
   const serviceCount = category?.service_count ?? 0;
   const isArchived = category?.isArchived ?? false;
@@ -26,7 +28,7 @@ export function DeleteCategoryModal({ isOpen, onClose, category }: DeleteCategor
     setBusy(true);
     try {
       await deleteCategory(category.id);
-      await fetchCategories();
+      await Promise.all([fetchCategories(), fetchServices()]);
       messagePopup.getState().success('Categoria eliminata.');
       onClose();
     } catch {
@@ -59,26 +61,27 @@ export function DeleteCategoryModal({ isOpen, onClose, category }: DeleteCategor
       confirmPhrase={category?.name ?? ''}
       warning={
         <>
-          <strong>Attenzione:</strong> eliminando la categoria <strong>{category?.name}</strong> verranno cancellati
-          permanentemente{' '}
+          <strong>Attenzione:</strong>{' '}
           {serviceCount > 0 ? (
             <>
-              tutti i{' '}
+              con la categoria <strong>{category?.name}</strong> spariranno dal listino anche{' '}
               <strong>
-                {serviceCount} {serviceCount === 1 ? 'servizio collegato' : 'servizi collegati'}
-              </strong>{' '}
-              e, a cascata, <strong>tutte le schede e gli appuntamenti storici</strong> che li contengono.
+                {serviceCount === 1 ? 'il servizio collegato' : `i ${serviceCount} servizi collegati`}
+              </strong>
+              .
             </>
           ) : (
-            <>la categoria e tutti i dati ad essa associati.</>
+            <>
+              la categoria <strong>{category?.name}</strong> verrà eliminata.
+            </>
           )}{' '}
-          Questa operazione <strong>non potrà essere annullata</strong>.
+          Questa operazione <strong>non potrà essere annullata</strong>. Le fiche già esistenti restano com&apos;erano.
         </>
       }
       tip={!isArchived && (
         <>
-          <strong>Consiglio:</strong> usa <strong>Archivia</strong> per nascondere la categoria mantenendo intatto lo
-          storico dati. Archiviando, anche i servizi collegati verranno archiviati.
+          <strong>Consiglio:</strong> usa <strong>Archivia</strong> per nascondere la categoria e i suoi servizi, e
+          poterli ripristinare quando vuoi.
         </>
       )}
       alternative={isArchived ? undefined : { label: 'Archivia', icon: Archive, onClick: handleArchive }}

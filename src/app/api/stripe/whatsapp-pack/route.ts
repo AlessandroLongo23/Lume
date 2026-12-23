@@ -4,8 +4,10 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
 import { canManageSalon } from '@/lib/auth/roles';
 import { getStripe } from '@/lib/stripe/client';
+import { ensureStripeCustomer } from '@/lib/stripe/customer';
 import { resolveWhatsAppPackPriceId } from '@/lib/stripe/prices';
 import { WHATSAPP_PACKS, WHATSAPP_PACKS_ON_SALE, isWhatsAppPackId } from '@/lib/stripe/whatsappPacks';
+import { requestOrigin } from '@/lib/utils/request-origin';
 
 /**
  * Stripe Checkout (one-time payment) for a WhatsApp message pack.
@@ -21,8 +23,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'I pacchetti WhatsApp non sono ancora disponibili.' }, { status: 403 });
     }
 
-    const supabase = await createServerClient();
-    const caller = await getCallerProfile(supabase);
+    const caller = await getCallerProfile(await createServerClient());
     if (!caller || !canManageSalon(caller.role)) {
       return NextResponse.json({ error: 'Solo il titolare può acquistare pacchetti.' }, { status: 403 });
     }
@@ -36,25 +37,14 @@ export async function POST(request: NextRequest) {
     const admin = createAdminClient();
     const { data: salon } = await admin
       .from('salons')
-      .select('id, name, stripe_customer_id')
+      .select('id, name, owner_id, stripe_customer_id')
       .eq('id', caller.salon_id)
       .single();
     if (!salon) return NextResponse.json({ error: 'Salone non trovato.' }, { status: 404 });
 
     const stripe = getStripe();
-    let customerId = salon.stripe_customer_id;
-    if (!customerId) {
-      const { data: { user } } = await supabase.auth.getUser();
-      const customer = await stripe.customers.create({
-        email: user?.email,
-        name: salon.name,
-        metadata: { salon_id: salon.id },
-      });
-      customerId = customer.id;
-      await admin.from('salons').update({ stripe_customer_id: customerId }).eq('id', salon.id);
-    }
-
-    const origin = request.headers.get('origin') || process.env.NEXT_PUBLIC_APP_URL || '';
+    const customerId = await ensureStripeCustomer(admin, salon);
+    const origin = requestOrigin(request);
     const session = await stripe.checkout.sessions.create({
       customer: customerId,
       mode: 'payment',

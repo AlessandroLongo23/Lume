@@ -14,7 +14,7 @@ import { italianMobileForWhatsApp } from '@/lib/whatsapp/phone';
  *
  * A salon turns them on in Impostazioni > Notifiche
  * (email_notifications.appointment_reminder = { enabled, hours_before, whatsapp }).
- * For each open appointment starting within `hours_before`:
+ * For each open appointment starting within `hours_before` (see reminderWindow):
  *
  *   1. Claim it (reminder_sent_at set where still null), so overlapping runs
  *      never send twice. A claimed fiche is never retried automatically.
@@ -28,11 +28,12 @@ import { italianMobileForWhatsApp } from '@/lib/whatsapp/phone';
  */
 
 const TZ = 'Europe/Rome';
-/** Never text outside 09:00-21:00 Italian time; the next morning's run sends. */
+/** Never text outside 09:00-21:00 Italian time. */
 const SEND_FROM_HOUR = 9;
 const SEND_UNTIL_HOUR = 21;
-/** No reminder for an appointment starting in less than this. */
+/** No reminder for an appointment starting in less than this (less when the salon asks for one hour). */
 const MIN_LEAD_MINUTES = 60;
+const HOUR_MS = 3_600_000;
 const BATCH_CAP = 200;
 
 interface ReminderConfig { hoursBefore: number; whatsapp: boolean }
@@ -46,6 +47,38 @@ function reminderConfig(emailNotifications: Json | undefined): ReminderConfig | 
     hoursBefore: Number.isFinite(hours) && hours >= 1 && hours <= 168 ? hours : 24,
     whatsapp: r.whatsapp === true,
   };
+}
+
+/** The hour of the day in Italy, 0-23. */
+const romeHour = (d: Date) =>
+  Number(new Intl.DateTimeFormat('it-IT', { hour: 'numeric', hourCycle: 'h23', timeZone: TZ }).format(d));
+
+/** The next 09:00 in Italy, across a change of clocks too. */
+function nextMorning(now: Date): Date {
+  const next = new Date(now);
+  next.setUTCMinutes(0, 0, 0);
+  do next.setTime(next.getTime() + HOUR_MS); while (romeHour(next) !== SEND_FROM_HOUR);
+  return next;
+}
+
+/**
+ * The appointments to remind about now: those starting within `hoursBefore`.
+ *
+ * In the last hour before the quiet time it also takes the ones whose moment
+ * falls during the night and that start too early for the morning's first run
+ * (a 09:30 appointment with one hour's notice), or they would get nothing.
+ * The rest of the night's reminders leave at 09:00.
+ */
+export function reminderWindow(now: Date, hoursBefore: number): { from: Date; until: Date } {
+  const leadMinutes = Math.min(MIN_LEAD_MINUTES, hoursBefore * 60 - 30);
+  const from = new Date(now.getTime() + leadMinutes * 60_000);
+  let until = now.getTime() + hoursBefore * HOUR_MS;
+  if (romeHour(now) === SEND_UNTIL_HOUR - 1) {
+    const morning = nextMorning(now).getTime();
+    // 15 minutes more, the pause between two runs.
+    until = Math.max(until, morning + Math.min(hoursBefore * HOUR_MS, (leadMinutes + 15) * 60_000));
+  }
+  return { from, until: new Date(until) };
 }
 
 function appBaseUrl(): string {
@@ -77,7 +110,7 @@ export interface ReminderRunResult {
 export async function sendDueReminders(admin: AdminClient, now = new Date()): Promise<ReminderRunResult> {
   const result: ReminderRunResult = { claimed: 0, whatsapp: 0, email: 0, none: 0, failed: 0 };
 
-  const hour = Number(new Intl.DateTimeFormat('it-IT', { hour: 'numeric', hour12: false, timeZone: TZ }).format(now));
+  const hour = romeHour(now);
   if (hour < SEND_FROM_HOUR || hour >= SEND_UNTIL_HOUR) return { ...result, skipped: 'quiet hours' };
 
   const { data: salons, error: salonsError } = await admin
@@ -92,24 +125,25 @@ export async function sendDueReminders(admin: AdminClient, now = new Date()): Pr
     const config = reminderConfig(salon.email_notifications);
     if (!config) continue;
 
-    const from = new Date(now.getTime() + MIN_LEAD_MINUTES * 60_000).toISOString();
-    const until = new Date(now.getTime() + config.hoursBefore * 3_600_000).toISOString();
+    const { from, until } = reminderWindow(now, config.hoursBefore);
     const { data: due, error: dueError } = await admin
       .from('fiches')
-      .select('id')
+      .select('id, reminder_token')
       .eq('salon_id', salon.id)
       .eq('status', FicheStatus.CREATED)
       .is('reminder_sent_at', null)
-      .gt('datetime', from)
-      .lte('datetime', until)
+      .gt('datetime', from.toISOString())
+      .lte('datetime', until.toISOString())
       .limit(BATCH_CAP);
     if (dueError) throw dueError;
 
-    for (const { id } of due ?? []) {
+    for (const { id, reminder_token: oldToken } of due ?? []) {
       // 1. Claim. Only the run that flips reminder_sent_at from null proceeds.
+      //    A moved appointment is reminded again (fiches_reset_reminder) and
+      //    keeps its token, so the link in the first message still works.
       const { data: fiche } = await admin
         .from('fiches')
-        .update({ reminder_sent_at: now.toISOString(), reminder_token: randomBytes(16).toString('hex') })
+        .update({ reminder_sent_at: now.toISOString(), reminder_token: oldToken ?? randomBytes(16).toString('hex') })
         .eq('id', id)
         .is('reminder_sent_at', null)
         .select('id, datetime, client_id, reminder_token')
@@ -187,7 +221,7 @@ export async function sendDueReminders(admin: AdminClient, now = new Date()): Pr
               durationMinutes: Math.max(15, Math.round((end.getTime() - start.getTime()) / 60_000)),
             },
             cancelUrl,
-          });
+          }, salon);
           channel = 'email';
         } catch (e) {
           lastError = e instanceof Error ? e.message : 'Invio email non riuscito';

@@ -2,27 +2,18 @@ import { NextRequest, NextResponse, after } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
 import { isOwner } from '@/lib/auth/roles';
-import { isWorkbook, listSheetNames } from '@/lib/imports/core/splitWorkbook';
+import { claimOnboarding, updateClaimedOnboarding } from '@/lib/imports/core/importRun';
+import { prepareUploads } from '@/lib/imports/onboarding/prepareUploads';
 import { runOnboarding } from '@/lib/imports/onboarding/runOnboarding';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export const maxDuration = 300;
 
-interface ChildRow {
-  id: string;
-  storage_path: string;
-  source_filename: string;
-  status: string;
-  source_sheet_name: string | null;
-}
-
 /**
  * POST /api/onboarding/imports/start  { onboardingId }
  *
- * Verifies all uploads landed, splits any multi-sheet workbooks into one
- * import_jobs row per sheet (so the classifier and column-mapper can treat
- * each sheet independently), transitions the parent to `classifying`, and
- * fires the Inngest classification event.
+ * Claims the onboarding, takes the uploaded files in (see `prepareUploads`) and
+ * runs the import in the background.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -43,7 +34,7 @@ export async function POST(request: NextRequest) {
     // Auth-check the parent
     const { data: parent } = await admin
       .from('onboarding_imports')
-      .select('id, salon_id, status')
+      .select('id, salon_id')
       .eq('id', onboardingId)
       .maybeSingle();
     if (!parent) {
@@ -52,117 +43,33 @@ export async function POST(request: NextRequest) {
     if (parent.salon_id !== profile.salon_id) {
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
-    if (parent.status !== 'uploading') {
-      return NextResponse.json(
-        { success: false, error: `Onboarding già in stato '${parent.status}'` },
-        { status: 409 },
-      );
+
+    const startedAt = await claimOnboarding(admin, onboardingId, { from: ['uploading'], status: 'classifying' });
+    if (!startedAt) {
+      return NextResponse.json({ success: false, error: "L'importazione è già partita" }, { status: 409 });
     }
 
-    // Fetch all children
-    const { data: childrenData } = await admin
+    // Before the response, so that a failed upload is reported on the upload screen.
+    await prepareUploads(admin, onboardingId);
+    const { data: files, error: filesError } = await admin
       .from('import_jobs')
-      .select('id, storage_path, source_filename, status, source_sheet_name')
+      .select('status')
       .eq('onboarding_id', onboardingId);
-    const children = (childrenData ?? []) as ChildRow[];
-
-    if (children.length === 0) {
-      return NextResponse.json({ success: false, error: 'Nessun file in attesa' }, { status: 400 });
-    }
-
-    // Verify each upload landed in Storage. Files that didn't make it get the
-    // child marked failed but we keep going — siblings shouldn't be punished
-    // for one bad upload.
-    let validCount = 0;
-    for (const child of children) {
-      const folder = child.storage_path.split('/').slice(0, -1).join('/');
-      const filename = child.storage_path.split('/').pop()!;
-      const { data: listing } = await admin.storage
-        .from('imports')
-        .list(folder, { search: filename });
-      const found = (listing ?? []).some((f) => f.name === filename);
-      if (!found) {
-        await admin
-          .from('import_jobs')
-          .update({ status: 'failed', failure_reason: 'Upload non completato' })
-          .eq('id', child.id);
-        continue;
-      }
-      validCount++;
-    }
-    if (validCount === 0) {
-      await admin
-        .from('onboarding_imports')
-        .update({ status: 'failed', failure_reason: 'Nessun file caricato' })
-        .eq('id', onboardingId);
+    if (filesError) throw new Error(filesError.message);
+    if (files.every((f) => f.status === 'failed')) {
+      await updateClaimedOnboarding(admin, onboardingId, startedAt, {
+        status: 'failed',
+        failure_reason: 'Nessun file caricato',
+      });
       return NextResponse.json({ success: false, error: 'Nessun file caricato' }, { status: 400 });
     }
 
-    // Split multi-sheet workbooks. For each xlsx child we list sheet names,
-    // and if there's more than one non-trivial sheet we replace the original
-    // child with N children — one per sheet. CSV/single-sheet files are left
-    // alone.
-    let totalChildren = 0;
-    for (const child of children) {
-      if (child.status === 'failed') continue;
-
-      if (!isWorkbook(child.source_filename)) {
-        await admin.from('import_jobs').update({ status: 'queued' }).eq('id', child.id);
-        totalChildren++;
-        continue;
-      }
-
-      let sheetNames: string[] = [];
-      try {
-        const { data: blob } = await admin.storage.from('imports').download(child.storage_path);
-        if (blob) {
-          sheetNames = listSheetNames(await blob.arrayBuffer());
-        }
-      } catch (err) {
-        console.warn('[onboarding/start] sheet listing failed', { jobId: child.id, err: String(err) });
-      }
-
-      if (sheetNames.length <= 1) {
-        // Single-sheet workbook — keep as-is, just move to queued
-        await admin.from('import_jobs').update({ status: 'queued' }).eq('id', child.id);
-        totalChildren++;
-        continue;
-      }
-
-      // Multi-sheet: create N siblings, one per sheet, sharing storage_path.
-      // Drop the original child by deleting it (the new ones replace it).
-      const newChildren = sheetNames.map((sheetName) => ({
-        salon_id: profile.salon_id,
-        created_by: profile.id,
-        source_filename: child.source_filename,
-        source_size_bytes: null,
-        storage_path: child.storage_path,
-        status: 'queued',
-        onboarding_id: onboardingId,
-        source_sheet_name: sheetName,
-      }));
-      const { error: insertError } = await admin.from('import_jobs').insert(newChildren);
-      if (insertError) {
-        console.error('[onboarding/start] sheet split insert failed', insertError);
-        await admin.from('import_jobs').update({ status: 'queued' }).eq('id', child.id);
-        totalChildren++;
-        continue;
-      }
-      await admin.from('import_jobs').delete().eq('id', child.id);
-      totalChildren += sheetNames.length;
-    }
-
-    await admin
-      .from('onboarding_imports')
-      .update({ status: 'classifying', file_count: totalChildren })
-      .eq('id', onboardingId);
-
     // Run classify → process → commit in the background. The browser is
     // redirected to the progress screen immediately and watches the parent
-    // row via Realtime / polling.
-    after(runOnboarding(onboardingId, profile.salon_id));
+    // row via polling.
+    after(() => runOnboarding(onboardingId, profile.salon_id, startedAt));
 
-    return NextResponse.json({ success: true, fileCount: totalChildren });
+    return NextResponse.json({ success: true, fileCount: files.length });
   } catch (error) {
     const msg = error instanceof Error ? error.message : 'Unknown error';
     console.error('[onboarding/imports/start] error:', msg);

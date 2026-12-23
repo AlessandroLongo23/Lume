@@ -1,11 +1,12 @@
 'use client';
 
 import { useCallback, useMemo } from 'react';
-import { isSameDay, isToday } from 'date-fns';
+import { isToday, startOfDay } from 'date-fns';
 import { getWeekDays, formatDateString } from '@/lib/utils/date';
 import { capitalize } from '@/lib/utils/string';
 import { useOperatorsStore } from '@/lib/stores/operators';
 import { useFichesStore } from '@/lib/stores/fiches';
+import { useFicheServicesStore } from '@/lib/stores/fiche_services';
 import { useCalendarStore } from '@/lib/stores/calendar';
 import { TimeGrid } from './TimeGrid';
 import { DayViewSlot } from './DayViewSlot';
@@ -15,6 +16,7 @@ import type { Fiche } from '@/lib/types/Fiche';
 import type { OperatorUnavailability } from '@/lib/types/OperatorUnavailability';
 import type { DaySchedule } from '@/lib/utils/operating-hours';
 import { isSlotActive, extendBoundsForRanges } from '@/lib/utils/operating-hours';
+import { groupFichesByDay, isServiceOnDay } from '@/lib/utils/calendar-fiches';
 
 interface WeekViewProps {
   selectedDate: Date;
@@ -33,6 +35,7 @@ interface WeekViewProps {
 export function WeekView({ selectedDate, selectedOperatorId, onSlotSelected, onFicheSelected, onCreateUnavailability, onSelectUnavailability, getScheduleFor, gridBounds, onDayClick }: WeekViewProps) {
   const operators = useOperatorsStore((s) => s.operators);
   const fiches = useFichesStore((s) => s.fiches);
+  const ficheServices = useFicheServicesStore((s) => s.fiche_services);
   const setHoveredTime = useCalendarStore((s) => s.setHoveredTime);
 
   const operator = useMemo(
@@ -74,35 +77,19 @@ export function WeekView({ selectedDate, selectedOperatorId, onSlotSelected, onF
     [weekDays, onDayClick]
   );
 
-  // All fiches for this operator within the week
-  const weekFiches = useMemo(
-    () => fiches.filter((fiche) => {
-      const ficheDate = new Date(fiche.datetime);
-      return weekDays.some((day) => isSameDay(ficheDate, day));
-    }),
-    [fiches, weekDays]
+  const fichesByDay = useMemo(
+    () => groupFichesByDay(fiches, ficheServices, weekDays),
+    [fiches, ficheServices, weekDays],
   );
-
-  // Pre-group fiches by day ISO string for fast lookup
-  const fichesByDay = useMemo(() => {
-    const map = new Map<string, typeof weekFiches>();
-    for (const day of weekDays) {
-      const key = day.toISOString();
-      map.set(key, weekFiches.filter((f) => isSameDay(new Date(f.datetime), day)));
-    }
-    return map;
-  }, [weekFiches, weekDays]);
 
   // Extend grid across the week so any out-of-hours fiche is fully visible.
   const displayBounds = useMemo(() => {
-    const ranges = weekFiches.flatMap((fiche) =>
-      fiche.getFicheServices().map((fs) => ({
-        start: new Date(fs.start_time),
-        end: new Date(fs.end_time),
-      })),
-    );
+    const shown = new Set([...fichesByDay.values()].flat().map((f) => f.id));
+    const ranges = ficheServices
+      .filter((fs) => shown.has(fs.fiche_id) && weekDays.some((day) => isServiceOnDay(fs, day)))
+      .map((fs) => ({ start: new Date(fs.start_time), end: new Date(fs.end_time) }));
     return extendBoundsForRanges(gridBounds, ranges);
-  }, [weekFiches, gridBounds]);
+  }, [fichesByDay, ficheServices, weekDays, gridBounds]);
 
   const handleCellHover = useCallback(
     (columnKey: string, timeSlot: Date) => {
@@ -122,7 +109,7 @@ export function WeekView({ selectedDate, selectedOperatorId, onSlotSelected, onF
 
   function renderSlot(columnKey: string, timeSlot: Date) {
     if (!operator) return null;
-    const dayFiches = fichesByDay.get(columnKey) ?? [];
+    const dayFiches = fichesByDay.get(startOfDay(new Date(columnKey)).getTime()) ?? [];
     // Adjust the timeSlot to match the column's date
     const columnDate = new Date(columnKey);
     const adjustedSlot = new Date(columnDate);

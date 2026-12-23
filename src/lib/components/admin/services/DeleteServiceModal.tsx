@@ -60,15 +60,15 @@ export function DeleteServiceModal({ isOpen, onClose, selectedService, onDeleted
       confirmPhrase={selectedService?.name ?? ''}
       warning={
         <>
-          <strong>Attenzione:</strong> eliminando il servizio <strong>{selectedService?.name}</strong> verranno
-          cancellati permanentemente il servizio e <strong>tutte le righe fiche collegate</strong>. Questa operazione{' '}
-          <strong>non potrà essere annullata</strong>.
+          <strong>Attenzione:</strong> il servizio <strong>{selectedService?.name}</strong> sparirà dal listino e{' '}
+          <strong>non potrà essere recuperato</strong>. Le fiche già esistenti restano com&apos;erano, con il nome e il
+          prezzo del servizio.
         </>
       }
       tip={!isArchived && (
         <>
-          <strong>Consiglio:</strong> usa <strong>Archivia</strong> per nascondere il servizio mantenendo intatto lo
-          storico dati.
+          <strong>Consiglio:</strong> usa <strong>Archivia</strong> per nascondere il servizio e poterlo ripristinare
+          quando vuoi.
         </>
       )}
       alternative={isArchived ? undefined : { label: 'Archivia', icon: Archive, onClick: handleArchive }}

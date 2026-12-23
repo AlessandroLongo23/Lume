@@ -2,6 +2,7 @@ import { NextRequest, NextResponse, after } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
 import { isSalonStaff } from '@/lib/auth/roles';
+import { claimJob } from '@/lib/imports/core/importRun';
 import { runProcessImport } from '@/lib/imports/core/runProcess';
 import { createAdminClient } from '@/lib/supabase/admin';
 
@@ -10,10 +11,13 @@ export const maxDuration = 300; // seconds — covers parse + LLM call + DB writ
 /**
  * POST /api/imports/start  { jobId }
  *
- * Verifies the file was uploaded, transitions the job to `queued`, and runs
- * the parse + LLM mapping in the background via after(). The browser is
- * redirected to the review page immediately and watches Realtime updates on
- * the import_jobs row to know when the preview is ready.
+ * Verifies the file was uploaded, claims the job, and runs the parse + LLM
+ * mapping in the background via after(). The browser is redirected to the
+ * review page immediately and watches Realtime updates on the import_jobs row
+ * to know when the preview is ready.
+ *
+ * The review page posts here again while the job is being read. The claim turns
+ * that into a no-op (409) unless the previous run was killed by the time limit.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -31,7 +35,7 @@ export async function POST(request: NextRequest) {
     const admin = createAdminClient();
     const { data: job, error } = await admin
       .from('import_jobs')
-      .select('id, salon_id, entity, status, storage_path')
+      .select('id, salon_id, onboarding_id, storage_path')
       .eq('id', jobId)
       .single();
 
@@ -39,8 +43,8 @@ export async function POST(request: NextRequest) {
     if (job.salon_id !== profile.salon_id) {
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
-    if (job.status !== 'uploading') {
-      return NextResponse.json({ success: false, error: `Job già in stato '${job.status}'` }, { status: 409 });
+    if (job.onboarding_id) {
+      return NextResponse.json({ success: false, error: "Il file fa parte dell'importazione iniziale" }, { status: 409 });
     }
 
     // Verify the upload landed by listing the parent folder
@@ -52,10 +56,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'File non caricato' }, { status: 400 });
     }
 
-    await admin.from('import_jobs').update({ status: 'queued' }).eq('id', jobId);
+    const run = await claimJob(admin, jobId, { from: ['uploading', 'queued'], to: 'parsing' });
+    if (!run) return NextResponse.json({ success: false, error: 'Lettura del file già avviata' }, { status: 409 });
 
     // Run the heavy work after the response is sent. Realtime drives the UI.
-    after(runProcessImport(jobId));
+    after(() => runProcessImport(jobId, run));
 
     return NextResponse.json({ success: true });
   } catch (error) {

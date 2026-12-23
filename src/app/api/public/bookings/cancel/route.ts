@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { sendBookingEmail } from '@/lib/email/bookingConfirmation';
 import { emitBookingCancelled } from '@/lib/notifications/emit';
 import { createAdminClient } from '@/lib/supabase/admin';
+import type { Json } from '@/lib/supabase/types';
 
 // Public, anon-callable cancel endpoint hit by the "Sì, annulla" button on
 // `(public)/[slug]/prenotazione/[token]`. All access control happens inside
@@ -108,7 +109,7 @@ export async function POST(request: NextRequest) {
           startAt: new Date(row.start_at),
           durationMinutes: 60,
         },
-      });
+      }, salon ?? { name: 'Salone', email_notifications: {} });
     } catch (err) {
       console.error('Booking cancellation email failed:', err);
     }
@@ -143,7 +144,7 @@ async function loadSalonForEmail(salonId: string) {
   const admin = createAdminClient();
   return admin
     .from('salons')
-    .select('name, brand_color, logo_url, address, city, cap, province, phone')
+    .select('name, brand_color, logo_url, address, city, cap, province, phone, email_notifications')
     .eq('id', salonId)
     .maybeSingle<{
       name: string;
@@ -154,6 +155,7 @@ async function loadSalonForEmail(salonId: string) {
       cap: string | null;
       province: string | null;
       phone: string | null;
+      email_notifications: Json;
     }>();
 }
 

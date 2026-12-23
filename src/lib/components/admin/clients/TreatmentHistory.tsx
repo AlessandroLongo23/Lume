@@ -1,11 +1,12 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
 import { it } from 'date-fns/locale';
 import { NotebookText } from 'lucide-react';
-import { useFichesStore } from '@/lib/stores/fiches';
+import { supabase } from '@/lib/supabase/client';
+import { fetchAllPages } from '@/lib/supabase/paginate';
 import { Tooltip } from '@/lib/components/shared/ui/Tooltip';
 import { tableClass, thClass, trClass, tdClass, cellNumClass, CellEmpty } from '@/lib/components/shared/ui/table/tableStyles';
 
@@ -13,17 +14,69 @@ interface TreatmentHistoryProps {
   clientId: string;
 }
 
+interface TreatmentEntry {
+  id: string;
+  datetime: string;
+  miscela: string | null;
+  tecnica: string | null;
+  note: string | null;
+}
+
+/** Tagged with its client, so a `clientId` change reads as "loading" at once. */
+interface LoadState {
+  clientId: string;
+  entries: TreatmentEntry[];
+  error: string | null;
+}
+
 export function TreatmentHistory({ clientId }: TreatmentHistoryProps) {
   const router = useRouter();
-  const fiches = useFichesStore((s) => s.fiches);
+  const [state, setState] = useState<LoadState | null>(null);
 
-  const entries = useMemo(
-    () =>
-      fiches
-        .filter((f) => f.client_id === clientId && f.hasTreatmentData())
-        .sort((a, b) => new Date(b.datetime).getTime() - new Date(a.datetime).getTime()),
-    [fiches, clientId],
-  );
+  // Read from the database, like FicheHistory: the fiches store holds only the
+  // last 90 days, and a colour formula matters long after that.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const { data, error } = await fetchAllPages((from, to) =>
+        supabase
+          .from('fiches')
+          .select('id, datetime, miscela, tecnica, note')
+          .eq('client_id', clientId)
+          .or('miscela.not.is.null,tecnica.not.is.null,note.not.is.null')
+          .order('datetime', { ascending: false })
+          .order('id')
+          .range(from, to),
+      );
+      if (cancelled) return;
+      setState({
+        clientId,
+        entries: error ? [] : data.filter((f) => f.miscela?.trim() || f.tecnica?.trim() || f.note?.trim()),
+        error,
+      });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [clientId]);
+
+  if (state?.clientId !== clientId) {
+    return (
+      <div className="flex items-center justify-center py-10">
+        <div className="size-6 border-2 border-active border-t-[var(--lume-text-secondary)] rounded-full animate-spin motion-reduce:animate-none" />
+      </div>
+    );
+  }
+
+  if (state.error) {
+    return (
+      <p className="text-sm text-[var(--lume-text-muted)]">
+        Impossibile caricare lo storico dei trattamenti.
+      </p>
+    );
+  }
+
+  const { entries } = state;
 
   if (entries.length === 0) {
     return (

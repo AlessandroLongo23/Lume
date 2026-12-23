@@ -55,8 +55,8 @@ export const clientsConfig: EntityImportConfig<ClientInsertRow> = {
   llmDomainHint: 'salon clients (data di nascita, contatto, sesso, note)',
   transformRow: transformClientRow,
   dedupKeys: [
-    { rowField: 'email', column: 'email', normalize: 'lower' },
-    { rowField: 'phoneNumber', column: 'phoneNumber' },
+    { rowField: 'email', column: 'email' },
+    { rowField: 'phoneNumber', column: 'phoneNumber', digitsOnly: true },
   ],
   buildInsertPayload: (row, { salonId }) => ({
     salon_id: salonId,

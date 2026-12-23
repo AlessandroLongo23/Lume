@@ -22,14 +22,16 @@ interface DoneViewProps {
 }
 
 /**
- * Final screen. Two flavors:
+ * Final screen:
  *
  * - Success ('completed'): hero check, total record count, per-entity
  *   breakdown, primary CTA into the calendar.
  * - Partial ('partial_failure' | 'reviewing'): warmer hero, the same
  *   breakdown of what landed, plus a "deferred" panel naming files that
- *   need the operator's eyes (with reasons) and files the Lume team is
- *   handling. The owner leaves with no questions about their data.
+ *   need the operator's eyes (with reasons), files the Lume team is
+ *   handling and files that failed. The owner leaves with no questions about
+ *   their data.
+ * - Stopped ('failed' | 'skipped'): says so, and shows whatever landed before.
  */
 export function DoneView({ state, jobs, onOpenCalendar, onReviewPending, busy }: DoneViewProps) {
   const reduceMotion = useReducedMotion();
@@ -45,10 +47,12 @@ export function DoneView({ state, jobs, onOpenCalendar, onReviewPending, busy }:
   const reviewChildren = jobs.filter(
     (c) => c.status === 'awaiting_review' && !c.auto_commit_eligible,
   );
+  const failedChildren = jobs.filter((c) => c.status === 'failed');
   const isPartial = state.status === 'partial_failure' || state.status === 'reviewing';
+  const isStopped = state.status === 'failed' || state.status === 'skipped';
+  const hasPending = reviewChildren.length + conciergeChildren.length + failedChildren.length > 0;
 
-  const headline = isPartial ? 'Quasi pronto.' : 'Importazione completata.';
-  const tailLine = isPartial ? 'Il resto lo vedi qui sotto.' : 'Sono pronti da usare.';
+  const { headline, tailLine } = outcomeCopy(state.status);
 
   return (
     <motion.div
@@ -66,7 +70,9 @@ export function DoneView({ state, jobs, onOpenCalendar, onReviewPending, busy }:
           animate={{ scale: 1, opacity: 1 }}
           transition={{ duration: DURATION.enter, ease: EASE_OUT, delay: 0.1 }}
         >
-          {isPartial ? (
+          {isStopped ? (
+            <AlertCircle className="size-7 text-warning-strong" strokeWidth={1.75} />
+          ) : isPartial ? (
             <Sparkles className="size-7 text-[var(--lume-text-secondary)]" strokeWidth={1.75} />
           ) : (
             <Check className="size-8 text-success-strong" strokeWidth={2.25} />
@@ -130,7 +136,7 @@ export function DoneView({ state, jobs, onOpenCalendar, onReviewPending, busy }:
         </motion.section>
       )}
 
-      {isPartial && (reviewChildren.length > 0 || conciergeChildren.length > 0) && (
+      {(isPartial || isStopped) && hasPending && (
         <motion.section
           className="surface-card mt-4 p-5"
           initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
@@ -198,6 +204,33 @@ export function DoneView({ state, jobs, onOpenCalendar, onReviewPending, busy }:
               </p>
             </div>
           )}
+
+          {failedChildren.length > 0 && (
+            <div className={reviewChildren.length + conciergeChildren.length > 0 ? 'mt-4' : undefined}>
+              <p className="mb-2 text-sm font-medium text-[var(--lume-text)]">
+                {failedChildren.length === 1
+                  ? '1 file non è stato importato'
+                  : `${failedChildren.length} file non sono stati importati`}
+              </p>
+              <ul className="space-y-2">
+                {failedChildren.map((child) => (
+                  <li key={child.id} className="flex items-start gap-3 text-sm">
+                    <AlertCircle className="mt-0.5 size-4 shrink-0 text-danger-strong" />
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate text-[var(--lume-text)]">
+                        {child.source_filename}
+                      </span>
+                      {child.failure_reason && (
+                        <span className="block text-xs text-[var(--lume-text-muted)]">
+                          {child.failure_reason}
+                        </span>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </motion.section>
       )}
 
@@ -222,4 +255,21 @@ export function DoneView({ state, jobs, onOpenCalendar, onReviewPending, busy }:
       </motion.div>
     </motion.div>
   );
+}
+
+function outcomeCopy(status: OnboardingState['status']): { headline: string; tailLine: string } {
+  switch (status) {
+    case 'partial_failure':
+    case 'reviewing':
+      return { headline: 'Quasi pronto.', tailLine: 'Il resto lo vedi qui sotto.' };
+    case 'failed':
+      return { headline: "L'importazione non è riuscita.", tailLine: 'Riprova tra poco.' };
+    case 'skipped':
+      return {
+        headline: 'Importazione annullata.',
+        tailLine: 'Quello che era già importato resta nel tuo salone.',
+      };
+    default:
+      return { headline: 'Importazione completata.', tailLine: 'Sono pronti da usare.' };
+  }
 }

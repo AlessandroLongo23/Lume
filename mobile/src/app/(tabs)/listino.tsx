@@ -18,7 +18,7 @@ const categoriesOf = (items: { category: string | null }[]) => [ALL, ...new Set(
 
 export default function Listino() {
   const params = useLocalSearchParams<{ tab?: Tab }>();
-  const { profile } = useData();
+  const { profile, loading } = useData();
   const { data, error, reload } = useCatalog();
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
@@ -65,7 +65,8 @@ export default function Listino() {
         </ScrollView>
       )}
 
-      {!data && !error && <ActivityIndicator color={colors.textMuted} style={{ marginTop: space[8] }} />}
+      {!profile && !loading && <EmptyState icon={PackageOpen} title="Nessun salone collegato" />}
+      {!data && !error && (profile || loading) && <ActivityIndicator color={colors.textMuted} style={{ marginTop: space[8] }} />}
       {error && <EmptyState icon={PackageOpen} title="Listino non disponibile" body="Controlla la connessione e riprova." action={<Button title="Riprova" onPress={reload} />} />}
       {data && visible.size === 0 && (
         <EmptyState icon={query ? Search : PackageOpen} title={query ? 'Nessun risultato' : tab === 'services' ? 'Nessun servizio' : 'Nessun prodotto in vendita'} />

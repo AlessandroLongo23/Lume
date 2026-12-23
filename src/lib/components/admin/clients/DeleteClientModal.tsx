@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Archive } from 'lucide-react';
 import { DeleteModal } from '@/lib/components/shared/ui/modals/DeleteModal';
 import { useClientsStore } from '@/lib/stores/clients';
+import { refetchClientRows } from '@/lib/stores/refetchClientRows';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
 import type { Client } from '@/lib/types/Client';
 
@@ -27,6 +28,7 @@ export function DeleteClientModal({ isOpen, onClose, selectedClient, onDeleted }
     setBusy(true);
     try {
       await deleteClient(selectedClient.id);
+      void refetchClientRows();
       messagePopup.getState().success('Cliente eliminato con successo.');
       onClose();
       onDeleted?.();
@@ -59,7 +61,7 @@ export function DeleteClientModal({ isOpen, onClose, selectedClient, onDeleted }
       onClose={onClose}
       onConfirm={handleDelete}
       title="Elimina cliente"
-      subtitle="Azione irreversibile — leggi attentamente"
+      subtitle="Azione irreversibile: leggi con attenzione."
       confirmText="Elimina cliente"
       confirmPhrase={fullName}
       busy={busy}

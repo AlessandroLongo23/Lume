@@ -40,8 +40,9 @@ export const useSpeseStore = create<SpeseState>((set) => ({
   },
 
   deleteSpesa: async (id) => {
-    const { error } = await supabase.from('spese').delete().eq('id', id);
-    if (error) throw new Error('Impossibile eliminare la spesa.');
+    // A delete the role isn't allowed to make returns no rows and no error.
+    const { data, error } = await supabase.from('spese').delete().eq('id', id).select('id');
+    if (error || data.length === 0) throw new Error('Impossibile eliminare la spesa.');
     set((s) => ({ spese: s.spese.filter((sp) => sp.id !== id) }));
   },
 }));

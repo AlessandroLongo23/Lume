@@ -21,7 +21,8 @@ import type { EntityImportConfig } from '../entities/types';
  */
 export async function loadParsedFile(
   supabase: SupabaseClient,
-  job: { storage_path: string; source_filename: string; source_sheet_name?: string | null },
+  // The sheet name is required: a caller that forgets to select it would read the first sheet.
+  job: { storage_path: string; source_filename: string; source_sheet_name: string | null },
   config?: EntityImportConfig,
 ): Promise<ParsedFile> {
   const ext = job.source_filename.toLowerCase().split('.').pop();

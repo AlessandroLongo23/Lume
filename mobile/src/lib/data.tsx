@@ -16,7 +16,8 @@ type DataState = {
   error: string | null;
   refresh: () => Promise<void>;
   selectSalon: (salonId: string) => void;
-  catalog: (salonId: string) => Promise<Catalog>;
+  /** Cached per salon; `fresh` asks the server again. */
+  catalog: (salonId: string, fresh?: boolean) => Promise<Catalog>;
 };
 
 const DataContext = createContext<DataState | null>(null);
@@ -64,8 +65,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const salonId = salon && salon.userId === userId ? salon.salonId : null;
   const setSalonId = useCallback((id: string) => userId && setSalon({ userId, salonId: id }), [userId]);
 
-  const catalog = useCallback((id: string) => {
-    let p = catalogs.current.get(id);
+  const catalog = useCallback((id: string, fresh = false) => {
+    let p = fresh ? undefined : catalogs.current.get(id);
     if (!p) {
       p = fetchCatalog(id);
       p.catch(() => catalogs.current.delete(id));
@@ -124,9 +125,10 @@ export function useCatalog() {
   const reload = useCallback(async () => {
     if (!salonId) return;
     try {
-      setResult({ salonId, data: await catalog(salonId), error: false });
+      setResult({ salonId, data: await catalog(salonId, true), error: false });
     } catch {
-      setResult({ salonId, data: null, error: true });
+      // Without a connection the list already on screen stays.
+      setResult((r) => (r?.salonId === salonId && r.data ? r : { salonId, data: null, error: true }));
     }
   }, [salonId, catalog]);
 

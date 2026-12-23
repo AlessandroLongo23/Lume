@@ -34,6 +34,7 @@ import { useFitPageSize } from '@/lib/hooks/useFitPageSize';
 import { DeleteCouponModal } from './DeleteCouponModal';
 import { Coupon } from '@/lib/types/Coupon';
 import { Searchbar } from '@/lib/components/shared/ui/Searchbar';
+import { matchesWords } from '@/lib/utils/personSearch';
 
 type CouponStatus = 'attivo' | 'scaduto' | 'esaurito' | 'in attesa' | 'inattivo';
 
@@ -73,10 +74,9 @@ export function CouponsTable({ coupons, variant }: CouponsTableProps) {
 
   const filteredData = useMemo(() => {
     if (!globalFilter.trim()) return coupons;
-    const q = globalFilter.toLowerCase();
     return coupons.filter((c) => {
-      if (clientName(c.recipient_client_id).toLowerCase().includes(q)) return true;
-      if (variant === 'gift_card' && clientName(c.purchaser_client_id).toLowerCase().includes(q)) return true;
+      if (matchesWords(clientName(c.recipient_client_id), globalFilter)) return true;
+      if (variant === 'gift_card' && matchesWords(clientName(c.purchaser_client_id), globalFilter)) return true;
       return false;
     });
   }, [coupons, globalFilter, clientName, variant]);

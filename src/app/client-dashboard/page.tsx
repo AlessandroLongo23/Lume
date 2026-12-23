@@ -10,6 +10,7 @@ import { Button } from '@/lib/components/shared/ui/Button';
 import { Callout } from '@/lib/components/shared/ui/Callout';
 import { EmptyState } from '@/lib/components/shared/ui/EmptyState';
 import { PageHeader } from '@/lib/components/shared/ui/PageHeader';
+import { clearRecents } from '@/lib/components/shell/commandMenu/recents';
 import { FicheStatus } from '@/lib/types/ficheStatus';
 import { StatusDot, type StatusTone } from '@/lib/components/shared/ui/StatusDot';
 
@@ -60,6 +61,7 @@ export default function ClientDashboardPage() {
 
   async function handleLogout() {
     await supabase.auth.signOut();
+    clearRecents();
     window.location.href = '/login';
   }
 

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClientFromBearer } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { deleteUnusedLogins } from '@/lib/server/deleteSalonCascade';
 import { logActivity } from '@/lib/gateway/logActivity';
 
 /**
@@ -42,15 +43,7 @@ export async function DELETE(request: Request) {
     });
   }
 
-  const { count } = await admin
-    .from('user_salon_memberships')
-    .select('user_id', { count: 'exact', head: true })
-    .eq('user_id', userId);
-
-  if (!count) {
-    const { error } = await admin.auth.admin.deleteUser(userId);
-    if (error) console.error('app account deleteUser failed:', error);
-  }
+  await deleteUnusedLogins(admin, [userId]);
 
   return NextResponse.json({ ok: true });
 }

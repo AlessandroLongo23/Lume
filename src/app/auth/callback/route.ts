@@ -2,13 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { resolveWorkspace } from '@/lib/gateway/resolveWorkspace';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { needsSecondFactor } from '@/lib/auth/session';
+import { sameSitePath } from '@/lib/utils/same-site-path';
 
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
-  const next = searchParams.get('next');
+  const next = sameSitePath(searchParams.get('next'), origin);
 
   if (code) {
     const supabase = await createClient();
@@ -17,6 +19,12 @@ export async function GET(request: NextRequest) {
     if (error) {
       console.error('Error exchanging code for session:', error);
       return NextResponse.redirect(`${origin}/?error=${encodeURIComponent(error.message)}`);
+    }
+
+    if (await needsSecondFactor(supabase, data.user)) {
+      const login = new URL('/login', origin);
+      if (next) login.searchParams.set('next', next);
+      return NextResponse.redirect(login);
     }
 
     // Honour explicit ?next= param (e.g., deep-links into admin)

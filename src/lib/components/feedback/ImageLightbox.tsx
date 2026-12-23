@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { Button } from '@/lib/components/shared/ui/Button';
 import { Portal } from '@/lib/components/shared/ui/Portal';
 import { DURATION } from '@/lib/const/motion';
+import { useScrollLock } from '@/lib/hooks/useScrollLock';
 
 interface ImageLightboxProps {
   urls: string[];
@@ -31,10 +32,7 @@ export function ImageLightbox({ urls, index, onClose, onIndexChange }: ImageLigh
     return () => window.removeEventListener('keydown', handler);
   }, [index, urls.length, onClose, onIndexChange]);
 
-  useEffect(() => {
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = ''; };
-  }, []);
+  useScrollLock(true);
 
   if (urls.length === 0) return null;
 

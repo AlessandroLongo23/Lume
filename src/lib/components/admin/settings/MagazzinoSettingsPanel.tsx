@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Save, Loader2 } from 'lucide-react';
 import { SwitchRow } from '@/lib/components/shared/ui/forms/SwitchRow';
 import { Button } from '@/lib/components/shared/ui/Button';
-import { FormInput } from '@/lib/components/shared/ui/forms/FormInput';
+import { NumberInput } from '@/lib/components/shared/ui/forms/NumberInput';
 import { SettingsCard } from './SettingsCard';
 import { useSalonSettingsStore } from '@/lib/stores/salonSettings';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
@@ -75,16 +75,14 @@ export function MagazzinoSettingsPanel() {
         title="Soglia di scorta minima predefinita"
         description="Soglia iniziale quando crei un nuovo prodotto. Modificabile per ogni prodotto."
       >
-        <FormInput
-          type="number"
+        <NumberInput
           aria-label="Soglia di scorta minima predefinita"
           suffix="unità"
           min={0}
           max={9999}
           value={threshold}
-          onChange={(e) => setThreshold(Math.max(0, Math.min(9999, Number(e.target.value) || 0)))}
-          fieldClassName="w-36"
-          className="tabular-nums"
+          onChange={(v) => setThreshold(v ?? 0)}
+          className="w-36"
         />
       </SettingsCard>
 

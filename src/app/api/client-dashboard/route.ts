@@ -1,27 +1,28 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { getSessionUser } from '@/lib/auth/session';
+import { createAdminClient } from '@/lib/supabase/admin';
 
 /**
- * Returns all upcoming fiches for the authenticated user across ALL salons.
+ * The signed-in person's upcoming appointments in every salon where they are
+ * a client.
  *
- * Uses the authenticated client (not admin) so Supabase RLS is respected.
- * Needs two RLS policies:
- *   - fiches: "clients_can_view_own_fiches" (exists), client_id in the
- *     caller's clients rows;
- *   - clients: a SELECT policy for `user_id = auth.uid()` (missing as of
- *     2026-10-18; without it step 1 returns no rows for a pure client).
+ * Read with the service role, because a client who is not staff has no policy
+ * on `clients`. Ownership is the `user_id` filter in step 1: step 2 only uses
+ * the ids found there.
  */
 export async function GET() {
   try {
     const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await getSessionUser(supabase);
 
     if (!user) {
       return NextResponse.json({ error: 'Non autenticato' }, { status: 401 });
     }
 
     // Step 1: find all client records linked to this auth user, with salon info
-    const { data: clientRows, error: clientError } = await supabase
+    const admin = createAdminClient();
+    const { data: clientRows, error: clientError } = await admin
       .from('clients')
       .select('id, salon_id, salons(id, name)')
       .eq('user_id', user.id);
@@ -36,18 +37,14 @@ export async function GET() {
     }
 
     // Build a map from client_id → salon info for enriching fiche results
-    const clientSalonMap = new Map<string, { id: string; name: string }>(
-      clientRows.map((c) => {
-        const salonRaw = c.salons as { id: string; name: string }[] | { id: string; name: string } | null;
-        const salon = Array.isArray(salonRaw) ? salonRaw[0] ?? null : salonRaw;
-        return [c.id, salon ?? { id: c.salon_id, name: 'Salone' }];
-      }),
+    const clientSalonMap = new Map(
+      clientRows.map((c) => [c.id, c.salons ?? { id: c.salon_id, name: 'Salone' }] as const),
     );
 
     const clientIds = clientRows.map((c) => c.id);
 
-    // Step 2: fetch upcoming fiches for all client IDs (RLS enforces ownership)
-    const { data: fiches, error: fichesError } = await supabase
+    // Step 2: fetch upcoming fiches for those client IDs
+    const { data: fiches, error: fichesError } = await admin
       .from('fiches')
       .select('id, datetime, status, client_id')
       .in('client_id', clientIds)

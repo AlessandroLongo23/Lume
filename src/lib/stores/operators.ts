@@ -12,8 +12,9 @@ interface OperatorsState {
   pendingInvites: { id: string; email: string }[];
   fetchOperators: () => Promise<void>;
   fetchPendingInvites: () => Promise<void>;
-  addOperator: (operatorData: Partial<Operator>) => Promise<{ operator: Operator; invited: boolean }>;
-  addCredentials: (operatorId: string, credentials: { email: string; password: string }) => Promise<void>;
+  /** `inviteMessage` is set when the email already had a Lume account and got an invite. */
+  addOperator: (operatorData: Partial<Operator>) => Promise<{ operator: Operator; inviteMessage: string | null }>;
+  addCredentials: (operatorId: string, credentials: { email: string; password: string }) => Promise<{ inviteMessage: string | null }>;
   updateOperator: (operatorId: string, updatedOperator: TablesUpdate<'operators'>) => Promise<Operator>;
   archiveOperator: (operatorId: string) => Promise<void>;
   restoreOperator: (operatorId: string) => Promise<void>;
@@ -23,7 +24,7 @@ interface OperatorsState {
   setShowArchived: (show: boolean) => void;
 }
 
-export const useOperatorsStore = create<OperatorsState>((set) => ({
+export const useOperatorsStore = create<OperatorsState>((set, get) => ({
   operators: [],
   showArchived: false,
   isLoading: true,
@@ -66,7 +67,8 @@ export const useOperatorsStore = create<OperatorsState>((set) => ({
     });
     const result = await response.json();
     if (!result.success) throw new Error(result.error);
-    return { operator: new Operator(result.operator), invited: result.invited ?? false };
+    if (result.invited) await get().fetchPendingInvites();
+    return { operator: new Operator(result.operator), inviteMessage: result.invited ? result.message : null };
   },
 
   addCredentials: async (operatorId, { email, password }) => {
@@ -77,6 +79,8 @@ export const useOperatorsStore = create<OperatorsState>((set) => ({
     });
     const result = await response.json();
     if (!result.success) throw new Error(result.error);
+    if (result.invited) await get().fetchPendingInvites();
+    return { inviteMessage: result.invited ? result.message : null };
   },
 
   updateOperator: async (operatorId, updatedOperator) => {
@@ -118,6 +122,7 @@ export const useOperatorsStore = create<OperatorsState>((set) => ({
     });
     const result = await response.json();
     if (!result.success) throw new Error(result.error);
+    set((s) => ({ operators: s.operators.filter((row) => row.id !== operatorId) }));
   },
 
   deleteAllOperators: async () => {
@@ -128,7 +133,8 @@ export const useOperatorsStore = create<OperatorsState>((set) => ({
     });
     const result = await response.json();
     if (!result.success) throw new Error(result.error);
-    set({ operators: [] });
+    // The owner's own card is never deleted, so read what is left.
+    await get().fetchOperators();
   },
 
   setSelectedOperator: (operator) => set({ selectedOperator: operator }),

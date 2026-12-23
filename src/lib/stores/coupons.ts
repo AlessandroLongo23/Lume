@@ -15,11 +15,6 @@ interface CouponsState {
   updateCoupon: (id: string, updated: TablesUpdate<'coupons'>) => Promise<Coupon>;
   deleteCoupon: (id: string) => Promise<void>;
   deleteAllCoupons: () => Promise<void>;
-  /**
-   * Apply a coupon against a fiche. The server inserts a redemption row,
-   * and (for gift cards) decrements `remaining_value` atomically.
-   */
-  applyCoupon: (couponId: string, ficheId: string, amountApplied: number) => Promise<CouponRedemption>;
 }
 
 export const useCouponsStore = create<CouponsState>((set) => ({
@@ -104,21 +99,5 @@ export const useCouponsStore = create<CouponsState>((set) => ({
     const result = await response.json();
     if (!result.success) throw new Error(result.error);
     set({ coupons: [], redemptions: [] });
-  },
-
-  applyCoupon: async (couponId, ficheId, amountApplied) => {
-    const response = await fetch('/api/coupons/redeem', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ coupon_id: couponId, fiche_id: ficheId, amount_applied: amountApplied }),
-    });
-    const result = await response.json();
-    if (!result.success) throw new Error(result.error || 'Impossibile applicare il coupon.');
-    const redemption = result.redemption as CouponRedemption;
-    set((s) => ({
-      redemptions: [...s.redemptions, redemption],
-      coupons: s.coupons.map((c) => (c.id === couponId ? new Coupon(result.coupon) : c)),
-    }));
-    return redemption;
   },
 }));

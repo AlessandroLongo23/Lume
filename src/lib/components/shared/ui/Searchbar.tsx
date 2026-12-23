@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { Search, X } from 'lucide-react';
 import { useSearchStore } from '@/lib/stores/search';
 import { cn } from '@/lib/utils';
+import { isDialogOpen } from '@/lib/hooks/useDialogEscape';
 
 interface SearchbarProps {
   placeholder?: string;
@@ -44,6 +45,7 @@ export function Searchbar({
   useEffect(() => {
     if (!shouldBindShortcut) return;
     const handler = (e: KeyboardEvent) => {
+      if (isDialogOpen()) return;
       if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
         e.preventDefault();
         inputRef.current?.focus();

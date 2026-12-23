@@ -1,15 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
 import type { BusinessType, OriginType } from '@/lib/types/Salon';
 import { LEGAL_VERSIONS } from '@/lib/const/legalVersions';
+import { createAnonClient } from '@/lib/supabase/anon';
 import { createAdminClient, type AdminClient } from '@/lib/supabase/admin';
-
-function getAnonClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-  );
-}
 
 const VALID_BUSINESS_TYPES: BusinessType[] = ['barber', 'hair_salon', 'beauty_center', 'nails', 'other'];
 const VALID_ORIGINS: OriginType[] = ['word_of_mouth', 'social_media', 'google', 'event'];
@@ -68,7 +61,7 @@ export async function POST(request: NextRequest) {
       // Email already exists — verify the password by attempting a real sign-in.
       // signInWithPassword returns the user object on success, giving us the ID
       // without needing to scan the full paginated listUsers response.
-      const anonClient = getAnonClient();
+      const anonClient = createAnonClient();
       const { data: signInData, error: signInError } = await anonClient.auth.signInWithPassword({ email, password });
       if (signInError || !signInData.user) {
         return NextResponse.json(
@@ -81,8 +74,8 @@ export async function POST(request: NextRequest) {
         );
       }
       userId = signInData.user.id;
-      // Sign out the temporary session created by the verification check
-      await anonClient.auth.signOut();
+      // Close the session this check opened, and only that one.
+      await anonClient.auth.signOut({ scope: 'local' });
       // We are reusing an existing identity — do NOT delete it on rollback
     } else {
       userId = authData.user.id;
@@ -216,30 +209,19 @@ export async function POST(request: NextRequest) {
       .from('user_active_salon')
       .upsert({ user_id: userId, salon_id: salonId }, { onConflict: 'user_id' });
 
-    // 4. Auto-insert Owner as an Operator (bookable resource on the calendar).
-    //    operators.user_id is globally UNIQUE, so a user can only be a bookable
-    //    operator at one salon. Skip silently when they're already one elsewhere
-    //    — that's the case for owners registering an additional salon.
-    const { data: existingOperator } = await supabaseAdmin
+    // 4. The owner's own operator card (bookable on the calendar). Every salon
+    //    has one, also when the same person already has a card elsewhere.
+    const { error: operatorError } = await supabaseAdmin
       .from('operators')
-      .select('id')
-      .eq('user_id', userId)
-      .maybeSingle();
-
-    if (!existingOperator) {
-      const { error: operatorError } = await supabaseAdmin
-        .from('operators')
-        .insert({
-          salon_id:  salonId,
-          user_id:   userId,
-          firstName,
-          lastName,
-          email,
-        });
-
-      if (operatorError) {
-        console.error('Operator auto-insert failed (non-fatal):', operatorError);
-      }
+      .insert({
+        salon_id:  salonId,
+        user_id:   userId,
+        firstName,
+        lastName,
+        email,
+      });
+    if (operatorError) {
+      console.error('Operator auto-insert failed (non-fatal):', operatorError);
     }
 
     // 5. Persist legal acceptances. Non-fatal: if this fails the user is still

@@ -1,6 +1,7 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
+import { getSessionUser } from '@/lib/auth/session';
 import { isAdmin } from '@/lib/gateway/admins';
 
 /**
@@ -12,7 +13,7 @@ export async function requireAdmin(): Promise<
   | { user: { id: string; email: string | undefined }; response?: undefined }
 > {
   const supabase = await createServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getSessionUser(supabase);
   if (!user) {
     return { response: NextResponse.json({ error: 'Non autenticato' }, { status: 401 }) };
   }

@@ -2,15 +2,15 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import type { Session } from '@supabase/supabase-js';
 import { LogOut } from 'lucide-react';
 import { LumeLogo } from '@/lib/components/shared/ui/LumeLogo';
 import { Button } from '@/lib/components/shared/ui/Button';
+import { clearRecents } from '@/lib/components/shell/commandMenu/recents';
+import { ABOUT_PUBLISHED } from '@/lib/const/about';
+import { supabase } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
-
-interface LandingHeaderProps {
-  session: Session | null;
-}
 
 const NAV = [
   { href: '#funzionalita', label: 'Funzionalità' },
@@ -19,8 +19,19 @@ const NAV = [
   { href: '#domande', label: 'Domande' },
 ];
 
-export function LandingHeader({ session }: LandingHeaderProps) {
+export function LandingHeader() {
+  // The sections live on the landing; from any other page the link goes there first.
+  const home = usePathname() === '/' ? '' : '/';
   const [scrolled, setScrolled] = useState(false);
+  const [session, setSession] = useState<Session | null>(null);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_, s) => setSession(s));
+    return () => subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -51,13 +62,22 @@ export function LandingHeader({ session }: LandingHeaderProps) {
           {NAV.map((item) => (
             <a
               key={item.href}
-              href={item.href}
+              href={`${home}${item.href}`}
               // ds-ignore: a link in the landing header's nav bar, not a row in a list
               className="h-9 px-3 inline-flex items-center rounded-md text-sm text-[var(--lume-text-secondary)] hover:text-[var(--lume-text)] hover:bg-hover transition-colors"
             >
               {item.label}
             </a>
           ))}
+          {ABOUT_PUBLISHED && (
+            <Link
+              href="/chi-siamo"
+              // ds-ignore: a link in the landing header's nav bar, not a row in a list
+              className="h-9 px-3 hidden lg:inline-flex items-center rounded-md text-sm text-[var(--lume-text-secondary)] hover:text-[var(--lume-text)] hover:bg-hover transition-colors"
+            >
+              Chi siamo
+            </Link>
+          )}
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
@@ -66,6 +86,7 @@ export function LandingHeader({ session }: LandingHeaderProps) {
               <Button variant="ghost" size="md" leadingIcon={LogOut}
                 onClick={async () => {
                   await fetch('/auth/logout', { method: 'POST' });
+                  clearRecents();
                   window.location.href = '/';
                 }}
               >

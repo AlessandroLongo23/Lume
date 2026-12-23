@@ -15,7 +15,6 @@ import { OperatorWorkingHoursPanel } from '@/lib/components/admin/operators/Oper
 export function MyWorkingHoursPanel() {
   const operators = useOperatorsStore((s) => s.operators);
   const isStoreLoading = useOperatorsStore((s) => s.isLoading);
-  const fetchOperators = useOperatorsStore((s) => s.fetchOperators);
 
   const [userId, setUserId] = useState<string | null>(null);
   const [authResolved, setAuthResolved] = useState(false);
@@ -30,11 +29,8 @@ export function MyWorkingHoursPanel() {
     return () => { cancelled = true; };
   }, []);
 
-  useEffect(() => {
-    if (operators.length === 0 && !isStoreLoading) fetchOperators();
-  }, [operators.length, isStoreLoading, fetchOperators]);
-
-  if (!authResolved || isStoreLoading) {
+  // StoreInitializer loads the operators; a later refetch keeps the form on screen.
+  if (!authResolved || (isStoreLoading && operators.length === 0)) {
     return (
       <div className="flex items-center justify-center h-48">
         <Loader2 className="size-5 animate-spin text-[var(--lume-text-muted)]" />

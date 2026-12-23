@@ -82,6 +82,8 @@ export default function ProductDetailPage() {
   const [showDelete, setShowDelete] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState<ProductFormValue>(emptyProductForm());
+  /** Pieces in stock when the form was opened. */
+  const [openedStock, setOpenedStock] = useState(0);
   const [errors, setErrors] = useState<ProductFormErrors>({});
   const [saving, setSaving] = useState(false);
   const [trackInventory, setTrackInventory] = useState(false);
@@ -142,6 +144,7 @@ export default function ProductDetailPage() {
     if (!product) return;
     if (searchParams.get('edit') !== product.id) return;
     setDraft(productToDraft(product));
+    setOpenedStock(product.stock_quantity ?? 0);
     setErrors({});
     setIsEditing(true);
     router.replace(`/admin/magazzino/prodotti/${product.id}`);
@@ -151,6 +154,7 @@ export default function ProductDetailPage() {
   const handleEnterEdit = () => {
     if (!product) return;
     setDraft(productToDraft(product));
+    setOpenedStock(product.stock_quantity ?? 0);
     setErrors({});
     setIsEditing(true);
   };
@@ -192,16 +196,22 @@ export default function ProductDetailPage() {
 
     const payload: Partial<Product> = {
       name: draft.name.trim(),
-      manufacturer_id: draft.manufacturer_id || undefined,
-      product_category_id: draft.product_category_id || undefined,
-      supplier_id: draft.supplier_id || undefined,
+      // An undefined would be dropped from the JSON and the old value would stay.
+      manufacturer_id: draft.manufacturer_id || null,
+      product_category_id: draft.product_category_id || null,
+      supplier_id: draft.supplier_id || null,
       price: draft.price ?? 0,
       is_for_retail: draft.is_for_retail,
       sell_price: draft.is_for_retail && draft.sell_price !== null ? draft.sell_price : null,
       quantity_ml: draft.quantity_ml,
       description: draft.description.trim() || null,
-      stock_quantity: trackInventory ? Number(draft.stock_quantity) : 0,
-      min_threshold: trackInventory ? Number(draft.min_threshold) : 0,
+      // Without inventory tracking the form hides these fields: leave the saved values alone.
+      // The stock is sent only when it was changed here: a sale closed while the
+      // form was open has already taken its pieces off.
+      ...(trackInventory && {
+        ...(draft.stock_quantity !== openedStock ? { stock_quantity: Number(draft.stock_quantity) } : {}),
+        min_threshold: Number(draft.min_threshold),
+      }),
     };
 
     setSaving(true);

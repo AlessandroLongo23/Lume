@@ -1,15 +1,13 @@
 'use client';
 
-import { useMemo } from 'react';
 import { Scissors, Package, Lightbulb, Gift, Tag, BadgePercent } from 'lucide-react';
-import { useServicesStore } from '@/lib/stores/services';
-import { useProductsStore } from '@/lib/stores/products';
 import { Tooltip } from '@/lib/components/shared/ui/Tooltip';
+import { amountDue, toCents } from '@/lib/utils/fiche-total';
 import type { FicheServiceDraft, FicheProductDraft } from '@/lib/types/FicheDraft';
 
 export interface CouponDiscountLine {
   label: string;
-  detail: string;
+  detail?: string;
   amount: number;
 }
 
@@ -74,16 +72,9 @@ export function FicheReceipt({
   salonName,
   couponDiscounts = [],
 }: FicheReceiptProps) {
-  const allServices = useServicesStore((s) => s.services);
-  const allProducts = useProductsStore((s) => s.products);
-
-  const serviceMap = useMemo(() => new Map(allServices.map((s) => [s.id, s])), [allServices]);
-  const productMap = useMemo(() => new Map(allProducts.map((p) => [p.id, p])), [allProducts]);
-
   const couponsTotal = couponDiscounts.reduce((acc, c) => acc + c.amount, 0);
-  const subtotalAfterCoupons = Math.max(0, subtotal - couponsTotal);
-  const hasOverride = totalOverride !== null && Math.round(totalOverride * 100) !== Math.round(subtotalAfterCoupons * 100);
-  const finalTotal = totalOverride ?? subtotalAfterCoupons;
+  const hasOverride = totalOverride !== null && toCents(totalOverride) !== toCents(subtotal);
+  const finalTotal = amountDue(subtotal, totalOverride, couponsTotal);
 
   return (
     <div
@@ -127,13 +118,12 @@ export function FicheReceipt({
               <span className="text-2xs font-medium text-[var(--lume-text-muted)] font-sans">Servizi</span>
             </div>
             {services.map((fs, i) => {
-              const service = serviceMap.get(fs.service_id);
               const isDiscounted = fs.final_price < fs.list_price;
               const isAbbonamento = !!fs.abbonamento_id && fs.final_price === 0;
               const isGift = !isAbbonamento && fs.final_price === 0 && fs.list_price > 0;
               return (
                 <div key={fs.id ?? `svc-${i}`} className="flex items-baseline justify-between gap-2 py-0.5">
-                  <span className="text-xs text-[var(--lume-text)] truncate font-sans">{fs.name || service?.name || 'Servizio'}</span>
+                  <span className="text-xs text-[var(--lume-text)] truncate font-sans">{fs.name || 'Servizio'}</span>
                   <span className="flex items-baseline gap-1.5 shrink-0">
                     {isDiscounted && (
                       <span className="text-2xs text-[var(--lume-text-muted)] line-through">€ {fmt(fs.list_price)}</span>
@@ -171,7 +161,6 @@ export function FicheReceipt({
               <span className="text-2xs font-medium text-[var(--lume-text-muted)] font-sans">Prodotti</span>
             </div>
             {products.map((fp, i) => {
-              const product = productMap.get(fp.product_id);
               const listTotal = fp.list_price * fp.quantity;
               const finalTotalLine = fp.final_price;
               const isDiscounted = fp.final_price < listTotal;
@@ -179,7 +168,7 @@ export function FicheReceipt({
               return (
                 <div key={fp.id ?? `prod-${i}`} className="flex items-baseline justify-between gap-2 py-0.5">
                   <span className="text-xs text-[var(--lume-text)] truncate font-sans">
-                    {product?.name ?? fp.name ?? 'Prodotto'}
+                    {fp.name}
                     {fp.quantity > 1 && (
                       <span className="text-[var(--lume-text-muted)] ml-1">×{fp.quantity}</span>
                     )}
@@ -217,7 +206,7 @@ export function FicheReceipt({
               <div key={i} className="flex items-baseline justify-between gap-2 py-0.5">
                 <span className="text-xs text-[var(--lume-text)] truncate font-sans">
                   {c.label}
-                  <span className="text-[var(--lume-text-muted)] ml-1">({c.detail})</span>
+                  {c.detail && <span className="text-[var(--lume-text-muted)] ml-1">({c.detail})</span>}
                 </span>
                 <span className="text-xs font-medium shrink-0 text-success-strong">
                   − € {fmt(c.amount)}

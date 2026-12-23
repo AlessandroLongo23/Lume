@@ -9,6 +9,7 @@ import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePop
 import type { FeedbackEntry } from '@/lib/types/FeedbackEntry';
 import { Tag } from '@/lib/components/shared/ui/Tag';
 import { StatusDot } from '@/lib/components/shared/ui/StatusDot';
+import { richTextToPlain } from '@/lib/utils/richTextToPlain';
 import { TYPE_META, STATUS_META } from './feedback-meta';
 
 interface FeedbackCardProps {
@@ -45,9 +46,10 @@ export function FeedbackCard({
     }
   };
 
-  const excerpt = entry.description.length > 220
-    ? entry.description.slice(0, 220).trimEnd() + '…'
-    : entry.description;
+  const description = richTextToPlain(entry.description);
+  const excerpt = description.length > 220
+    ? description.slice(0, 220).trimEnd() + '…'
+    : description;
 
   return (
     <Link

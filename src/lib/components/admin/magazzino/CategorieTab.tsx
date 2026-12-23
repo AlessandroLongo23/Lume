@@ -238,7 +238,7 @@ export function CategorieTab({ addTrigger, categories: categoriesProp, showArchi
                 ))}
               </thead>
               <tbody>
-                {isLoading ? (
+                {isLoading && categories.length === 0 ? (
                   <tr>
                     <td colSpan={columns.length + 1} className={tableMessageClass}>
                       Caricando categorie...

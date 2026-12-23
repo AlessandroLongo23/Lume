@@ -10,15 +10,19 @@ import { Portal } from '@/lib/components/shared/ui/Portal';
 import { FloatingPanel } from '@/lib/components/shared/ui/FloatingPanel';
 import { ListBox, ListRow, ListGroupLabel } from '@/lib/components/shared/ui/list/ListBox';
 import { useAnchoredPopover } from '@/lib/hooks/useAnchoredPopover';
+import type { Abbonamento } from '@/lib/types/Abbonamento';
 
 const PANEL_WIDTH = 224;
-import type { Abbonamento } from '@/lib/types/Abbonamento';
 
 interface AbbonamentoCellProps {
   clientId: string;
-  serviceId: string;
+  /** Null when the service was deleted from the list. */
+  serviceId: string | null;
   currentAbbonamentoId: string | null | undefined;
-  /** Map of abbonamento_id → count of *other* draft rows currently assigning to it */
+  /**
+   * abbonamento_id → sessions this form takes beyond the ones already saved
+   * (negative when the form gives a saved session back).
+   */
   otherDraftAssignments: Record<string, number>;
   onChange: (abbonamentoId: string | null) => void;
 }

@@ -38,12 +38,15 @@ export async function processImage(input: Buffer, kind: SalonMediaKind): Promise
     .toBuffer();
 }
 
-/** Bucket and object path of a public storage URL, when it is one of ours. */
+/** Bucket and object path of a public storage URL, when it is in one of our buckets. */
 export function storageObjectFromUrl(url: string): { bucket: string; path: string } | null {
   for (const bucket of OWNED_BUCKETS) {
     const marker = `/storage/v1/object/public/${bucket}/`;
     const idx = url.indexOf(marker);
-    if (idx !== -1) return { bucket, path: url.slice(idx + marker.length) };
+    if (idx === -1) continue;
+    const path = url.slice(idx + marker.length);
+    // Plain segments only: nothing encoded, no "..", so the caller's folder check holds.
+    return /^[\w-]+(\/[\w-]+)*\/[\w-]+(\.[\w-]+)*$/.test(path) ? { bucket, path } : null;
   }
   return null;
 }

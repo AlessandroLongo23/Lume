@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Ticket, TableProperties, LayoutGrid, Calendar, FileDown, ArrowDownToLine, Trash2 } from 'lucide-react';
+import { Ticket, TableProperties, LayoutGrid, Calendar, ArrowDownToLine, Trash2 } from 'lucide-react';
 import { useFichesStore } from '@/lib/stores/fiches';
 import { initialLoadedFrom } from '@/lib/stores/ficheWindowStart';
 import { useEnsureFichesLoadedFrom } from '@/lib/stores/ficheWindow';
@@ -225,7 +225,6 @@ export default function FichesPage() {
               </Button>
               <DropdownMenu items={[
                 { label: 'Importa dati', icon: ArrowDownToLine, onClick: () => setShowImport(true) },
-                { label: 'Scarica PDF', icon: FileDown, onClick: () => { /* TODO: export PDF */ } },
                 ...(fiches.length > 0
                   ? [{ label: 'Elimina tutti', icon: Trash2, onClick: () => setShowDeleteAll(true), destructive: true }]
                   : []),
@@ -272,7 +271,7 @@ export default function FichesPage() {
           )}
 
           {/* Content */}
-          {isLoading ? (
+          {isLoading && fiches.length === 0 ? (
             <TableSkeleton />
           ) : fiches.length === 0 ? (
             <EmptyState

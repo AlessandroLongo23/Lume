@@ -14,6 +14,7 @@ import { Gender } from '@/lib/types/Gender';
 import type { Client } from '@/lib/types/Client';
 import { supabase } from '@/lib/supabase/client';
 import { ColorSwatchPicker } from '@/lib/components/shared/ui/forms/ColorSwatchPicker';
+import { useClientPhoto } from '@/lib/hooks/useClientPhoto';
 
 export type ClientFormValue = Partial<Client> & { password?: string };
 
@@ -92,6 +93,8 @@ export function ClientForm({
 
   const onPickPhoto = () => fileInputRef.current?.click();
 
+  const photo = useClientPhoto(value.photoUrl);
+
   const onPhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -129,9 +132,9 @@ export function ClientForm({
     <div className="flex flex-col gap-6">
       <div className="flex items-center gap-5">
         <div className="size-20 rounded-full overflow-hidden bg-active flex items-center justify-center">
-          {value.photoUrl ? (
+          {photo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={value.photoUrl} alt="" className="size-full object-cover" />
+            <img src={photo} alt="" className="size-full object-cover" />
           ) : (
             <span className="text-lg font-medium text-[var(--lume-text-secondary)]">
               {photoInitials || '·'}
@@ -235,8 +238,7 @@ export function ClientForm({
                 invalid={invalid}
                 prefixCode={value.phonePrefix ?? '+39'}
                 phoneNumber={value.phoneNumber ?? ''}
-                onPrefixChange={(v) => set('phonePrefix', v)}
-                onPhoneChange={(v) => set('phoneNumber', v)}
+                onChange={(phonePrefix, phoneNumber) => onChange({ ...value, phonePrefix, phoneNumber })}
                 disabled={lockPhone}
               />
             )}

@@ -192,11 +192,10 @@ export async function DELETE(request: NextRequest) {
     const supabaseAdmin = createAdminClient();
 
     if (Array.isArray(ids) && ids.length > 0) {
-      const { error: dbError } = await supabaseAdmin
-        .from('products')
-        .delete()
-        .in('id', ids)
-        .eq('salon_id', profile.salon_id);
+      const { error: dbError } = await supabaseAdmin.rpc('delete_products', {
+        p_salon_id: profile.salon_id,
+        p_ids: ids,
+      });
       if (dbError) throw dbError;
       await logActivity({
         salonId: profile.salon_id,
@@ -220,11 +219,10 @@ export async function DELETE(request: NextRequest) {
       .eq('salon_id', profile.salon_id)
       .single();
 
-    const { error: dbError } = await supabaseAdmin
-      .from('products')
-      .delete()
-      .eq('id', id)
-      .eq('salon_id', profile.salon_id);
+    const { error: dbError } = await supabaseAdmin.rpc('delete_products', {
+      p_salon_id: profile.salon_id,
+      p_ids: [id],
+    });
     if (dbError) throw dbError;
 
     await logActivity({
@@ -240,8 +238,7 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Unknown error';
-    console.error('Error deleting product:', msg);
-    return NextResponse.json({ success: false, error: msg }, { status: 500 });
+    console.error('Error deleting product:', error);
+    return NextResponse.json({ success: false, error: "Errore durante l'eliminazione." }, { status: 500 });
   }
 }

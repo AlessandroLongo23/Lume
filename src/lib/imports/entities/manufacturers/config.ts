@@ -46,7 +46,7 @@ export const manufacturersConfig: EntityImportConfig<ManufacturerRow> = {
   },
   llmDomainHint: 'salon product manufacturers / brands',
   transformRow,
-  dedupKeys: [{ rowField: 'name', column: 'name', normalize: 'lower-trim' }],
+  dedupKeys: [{ rowField: 'name', column: 'name' }],
   buildInsertPayload: (row, { salonId }) => ({
     salon_id: salonId,
     name: row.name,

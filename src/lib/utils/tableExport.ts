@@ -23,7 +23,7 @@ function formatCellValue(value: unknown): string {
   if (typeof value === 'boolean') return value ? 'Sì' : 'No';
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) return '';
-    return String(value);
+    return String(value).replace('.', ',');
   }
   return String(value);
 }
@@ -45,25 +45,31 @@ function downloadBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// Text a spreadsheet would run as a formula. "+39" and "-5" are plain signed
+// numbers and stay as they are.
+const FORMULA_START = /^[=@\t\r]|^[+-](?![\d\s.,]*$)/;
+
 // Italian Excel uses ; as the field separator (because , is the decimal mark).
 // We also prepend the UTF-8 BOM so Excel opens accented characters correctly.
-export function exportCsv<T>(rows: T[], columns: ExportColumn<T>[], baseName: string): void {
+export function toCsv<T>(rows: T[], columns: ExportColumn<T>[]): string {
   const sep = ';';
-  const escape = (raw: string): string => {
-    if (raw.includes(sep) || raw.includes('"') || raw.includes('\n') || raw.includes('\r')) {
-      return `"${raw.replace(/"/g, '""')}"`;
-    }
-    return raw;
+  const cell = (value: unknown): string => {
+    const text = formatCellValue(value);
+    const safe = typeof value === 'string' && FORMULA_START.test(text) ? `'${text}` : text;
+    return /[;"\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
 
-  const header = columns.map((c) => escape(c.label)).join(sep);
+  const header = columns.map((c) => cell(c.label)).join(sep);
   const body = rows
-    .map((row) => columns.map((c) => escape(formatCellValue(c.accessor(row)))).join(sep))
+    .map((row) => columns.map((c) => cell(c.accessor(row))).join(sep))
     .join('\n');
 
-  const csv = `﻿${header}\n${body}`;
+  return `﻿${header}\n${body}`;
+}
+
+export function exportCsv<T>(rows: T[], columns: ExportColumn<T>[], baseName: string): void {
   downloadBlob(
-    new Blob([csv], { type: 'text/csv;charset=utf-8;' }),
+    new Blob([toCsv(rows, columns)], { type: 'text/csv;charset=utf-8;' }),
     `${baseName}-${timestamp()}.csv`,
   );
 }

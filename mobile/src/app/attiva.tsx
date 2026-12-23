@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { signInWithInvite, signOut, tokenFromScan, useAuth } from '@/lib/auth';
+import { signInWithInvite, tokenFromScan, useAuth } from '@/lib/auth';
 import { ApiError } from '@/lib/api';
 import { Button, Callout, Text } from '@/ui/kit';
 import { gutter, radius, space, useTheme } from '@/theme';
@@ -9,7 +9,8 @@ import { gutter, radius, space, useTheme } from '@/theme';
 /**
  * lume://attiva?t=… — the invite link the salon sent on WhatsApp, or the web
  * page's "Apri nell'app". Claims the code and signs in. If someone else is
- * signed in on this phone, the new invite replaces that session.
+ * signed in on this phone, the new invite replaces that session. A code that
+ * fails (used, expired, no network) leaves the current session as it is.
  */
 export default function Attiva() {
   const { t } = useLocalSearchParams<{ t?: string }>();
@@ -23,7 +24,6 @@ export default function Attiva() {
     if (!token) return;
     (async () => {
       try {
-        if (session) await signOut();
         await signInWithInvite(token);
         router.dismissAll();
         router.replace('/');
@@ -32,15 +32,16 @@ export default function Attiva() {
       }
     })();
     // Run once per link.
-  }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [token]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: gutter }}>
       <View style={{ backgroundColor: colors.surfaceRaised, borderRadius: radius.xl, padding: space[6], gap: space[4] }}>
         {error ? (
           <>
-            <Text variant="title">Non riusciamo a farti entrare</Text>
+            <Text variant="title">{session ? 'Il codice non ha funzionato' : 'Non riusciamo a farti entrare'}</Text>
             <Callout tone="danger">{error}</Callout>
+            {session && <Text tone="secondary">Sei ancora nel tuo account.</Text>}
             <Button title="Chiudi" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
           </>
         ) : (

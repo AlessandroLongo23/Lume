@@ -2,14 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { romeDateTime } from '@/lib/utils/rome-time';
 import { createClient } from '@/lib/supabase/server';
 import { sendBookingEmail } from '@/lib/email/bookingConfirmation';
+import { loadSenderSalon } from '@/lib/server/loadSenderSalon';
 import { emitBookingCreated, emitBookingRequested } from '@/lib/notifications/emit';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { clientIp, DAY, HOUR, withinRateLimits } from '@/lib/server/rateLimit';
+import { requestOrigin } from '@/lib/utils/request-origin';
 
 // Public, anon-callable endpoint hit by the booking wizard's submit button.
-// All access control happens inside create_online_booking (SECURITY DEFINER):
-// it rejects disabled salons, non-bookable services, non-whitelisted clients
-// in `selected` access mode, and races on the same slot. We translate its
-// thrown messages into HTTP responses with Italian copy the wizard can show.
+// All access control happens inside create_online_booking, which only the
+// service role may call: it rejects disabled salons, non-bookable services,
+// contacts the salon's access mode leaves out, and any time that
+// get_available_slots would not offer. We translate its thrown messages into
+// HTTP responses with Italian copy the wizard can show.
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
@@ -58,7 +62,7 @@ function mapRpcError(message: string): { status: number; error: string } {
     case 'slot_unavailable':
       return {
         status: 409,
-        error: 'Questo orario è appena stato prenotato. Scegli un altro orario.',
+        error: 'Questo orario non è più disponibile. Scegli un altro orario.',
       };
     default:
       return { status: 500, error: 'Errore durante la creazione della prenotazione. Riprova.' };
@@ -124,7 +128,22 @@ export async function POST(request: NextRequest) {
     booking_config: { approval_scope?: 'chosen_operator' | 'any_staff' } | null;
   };
 
-  const { data: rpcData, error: rpcError } = await supabase
+  // Without a limit a script could fill a calendar. The address is shared by
+  // everyone on the same network, so its limit is the loose one.
+  const admin = createAdminClient();
+  const allowed = await withinRateLimits(admin, [
+    { name: 'booking:ip', value: clientIp(request), max: 20, windowSeconds: HOUR },
+    { name: 'booking:phone', value: `${phonePrefix}${phone}`, max: 10, windowSeconds: DAY },
+    { name: 'booking:salon', value: salonRow.id, max: 100, windowSeconds: HOUR },
+  ]);
+  if (!allowed) {
+    return NextResponse.json(
+      { success: false, error: 'Troppe richieste. Riprova più tardi o chiama il salone.' },
+      { status: 429 },
+    );
+  }
+
+  const { data: rpcData, error: rpcError } = await admin
     .rpc('create_online_booking', {
       p_salon_id: salonRow.id,
       p_service_id: serviceId,
@@ -159,13 +178,17 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const cancelUrl = buildCancelUrl(request, slug, row.cancel_token);
+  const cancelUrl = `${requestOrigin(request)}/${slug}/prenotazione/${row.cancel_token}`;
 
   // Fire the confirmation email when we have an address. Failure here must
   // not bubble up — the booking already exists in the DB; an email outage
-  // shouldn't surface as a booking failure.
+  // shouldn't surface as a booking failure. An address gets five a day at most,
+  // so the form cannot be used to flood someone's inbox.
   let emailSent = false;
-  if (email) {
+  if (
+    email &&
+    (await withinRateLimits(admin, [{ name: 'booking:email', value: email, max: 5, windowSeconds: DAY }]))
+  ) {
     try {
       const service = await loadBookableService(supabase, salonRow.id, serviceId);
       await sendBookingEmail({
@@ -188,7 +211,7 @@ export async function POST(request: NextRequest) {
           durationMinutes: service?.duration ?? 60,
         },
         cancelUrl,
-      });
+      }, await loadSenderSalon(admin, salonRow.id));
       emailSent = true;
     } catch (err) {
       console.error('Booking confirmation email failed:', err);
@@ -227,17 +250,6 @@ export async function POST(request: NextRequest) {
     fiche_id: row.fiche_id,
     email_sent: emailSent,
   });
-}
-
-// Build the absolute public cancel URL from the incoming request. We honor
-// the same origin the visitor used so previews on a staging domain don't
-// mail-bomb production cancel links.
-function buildCancelUrl(request: NextRequest, slug: string, token: string): string {
-  const origin =
-    request.headers.get('x-forwarded-host')
-      ? `${request.headers.get('x-forwarded-proto') ?? 'https'}://${request.headers.get('x-forwarded-host')}`
-      : new URL(request.url).origin;
-  return `${origin}/${slug}/prenotazione/${token}`;
 }
 
 // Anon callers can't read operators directly under RLS, but we need the

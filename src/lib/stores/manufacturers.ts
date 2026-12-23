@@ -41,7 +41,9 @@ export const useManufacturersStore = create<ManufacturersState>((set) => ({
   },
 
   deleteManufacturer: async (id) => {
-    const { error } = await supabase.from('manufacturers').delete().eq('id', id);
-    if (error) throw new Error('Impossibile eliminare il produttore.');
+    // A delete the role isn't allowed to make returns no rows and no error.
+    const { data, error } = await supabase.from('manufacturers').delete().eq('id', id).select('id');
+    if (error || data.length === 0) throw new Error('Impossibile eliminare il produttore.');
+    set((s) => ({ manufacturers: s.manufacturers.filter((row) => row.id !== id) }));
   },
 }));

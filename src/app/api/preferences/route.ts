@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
+import { getSessionUser } from '@/lib/auth/session';
 import type { ProfilePreferences } from '@/lib/types/Preferences';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 async function getUser() {
   const supabase = await createServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getSessionUser(supabase);
   return user;
 }
 

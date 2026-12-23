@@ -58,15 +58,15 @@ export function DeleteOperatorModal({ isOpen, onClose, selectedOperator }: Delet
       confirmPhrase={fullName}
       warning={
         <>
-          <strong>Attenzione:</strong> eliminando <strong>{fullName}</strong> verranno cancellati permanentemente il
-          profilo operatore e <strong>tutti i dati collegati</strong>: appuntamenti, fiches, storico presenze e
-          statistiche. Questa operazione <strong>non potrà essere annullata in nessun modo</strong>.
+          <strong>Attenzione:</strong> eliminando <strong>{fullName}</strong> verranno cancellati la scheda, gli orari, le
+          assenze e l&apos;accesso al salone. Questa operazione <strong>non potrà essere annullata</strong>. Le fiche
+          passate restano in bilancio, senza il nome dell&apos;operatore.
         </>
       }
       tip={!isArchived && (
         <>
-          <strong>Consiglio:</strong> usa <strong>Archivia</strong>{' '}
-          per nascondere l&apos;operatore mantenendo intatto lo storico dati.
+          <strong>Consiglio:</strong> usa <strong>Archivia</strong> per nascondere l&apos;operatore e tenere il suo
+          nome sulle fiche passate.
         </>
       )}
       alternative={isArchived ? undefined : { label: 'Archivia', icon: Archive, onClick: handleArchive }}

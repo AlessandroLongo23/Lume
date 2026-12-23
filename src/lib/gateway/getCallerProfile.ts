@@ -1,7 +1,7 @@
 import 'server-only';
-import { cookies } from 'next/headers';
 import type { createClient as createServerClient } from '@/lib/supabase/server';
 import type { ProfileRole } from '@/lib/auth/roles';
+import { getSessionUser } from '@/lib/auth/session';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export type CallerProfile = {
@@ -15,74 +15,53 @@ export type CallerProfile = {
  *
  * Resolution order mirrors public.get_user_salon_id() so server-side reads
  * agree with what RLS sees:
- *   1. Platform admin? → use lume-active-salon-id cookie (impersonation), role='admin'.
- *   2. Otherwise pick active salon from user_active_salon → primary membership →
- *      earliest membership.
- *   3. The role is read from the membership row at the active salon.
+ *   1. Platform admin inside a salon (super_admin_impersonation) → role 'admin'.
+ *   2. The active salon, when the user still belongs to it.
+ *   3. The primary membership, then the earliest one.
+ * The role is the one held in that salon.
  *
- * Returns null if no salon can be resolved (e.g. admin not yet impersonating,
- * or non-admin without memberships). Callers should 403 in that case.
+ * Returns null when no salon can be resolved (admin outside any salon, user
+ * without memberships) and when the session still owes the two-factor code.
+ * Callers should 403 in that case.
  */
 export async function getCallerProfile(
   supabase: Awaited<ReturnType<typeof createServerClient>>,
 ): Promise<CallerProfile | null> {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getSessionUser(supabase);
   if (!user) return null;
 
-  const supabaseAdmin = createAdminClient();
-  const { data: profile } = await supabaseAdmin
+  const admin = createAdminClient();
+  const { data: profile } = await admin
     .from('profiles')
     .select('is_platform_admin')
     .eq('id', user.id)
-    .maybeSingle<{ is_platform_admin: boolean }>();
+    .maybeSingle();
 
   if (profile?.is_platform_admin) {
-    const cookieStore = await cookies();
-    const activeSalonId = cookieStore.get('lume-active-salon-id')?.value;
-    if (!activeSalonId) return null;
-    return { id: user.id, salon_id: activeSalonId, role: 'admin' };
-  }
-
-  const { data: active } = await supabaseAdmin
-    .from('user_active_salon')
-    .select('salon_id')
-    .eq('user_id', user.id)
-    .maybeSingle<{ salon_id: string }>();
-
-  let salonId = active?.salon_id ?? null;
-
-  if (!salonId) {
-    const { data: primary } = await supabaseAdmin
-      .from('user_salon_memberships')
+    const { data: impersonation } = await admin
+      .from('super_admin_impersonation')
       .select('salon_id')
       .eq('user_id', user.id)
-      .eq('is_primary', true)
-      .limit(1)
-      .maybeSingle<{ salon_id: string }>();
-    salonId = primary?.salon_id ?? null;
+      .maybeSingle();
+    if (impersonation) return { id: user.id, salon_id: impersonation.salon_id, role: 'admin' };
   }
 
-  if (!salonId) {
-    const { data: earliest } = await supabaseAdmin
+  const [{ data: active }, { data: memberships }] = await Promise.all([
+    admin.from('user_active_salon').select('salon_id').eq('user_id', user.id).maybeSingle(),
+    admin
       .from('user_salon_memberships')
-      .select('salon_id')
+      .select('salon_id, role')
       .eq('user_id', user.id)
-      .order('joined_at', { ascending: true })
-      .limit(1)
-      .maybeSingle<{ salon_id: string }>();
-    salonId = earliest?.salon_id ?? null;
-  }
+      .order('is_primary', { ascending: false })
+      .order('joined_at', { ascending: true }),
+  ]);
 
-  if (!salonId) return null;
-
-  const { data: membership } = await supabaseAdmin
-    .from('user_salon_memberships')
-    .select('role')
-    .eq('user_id', user.id)
-    .eq('salon_id', salonId)
-    .maybeSingle<{ role: 'owner' | 'operator' }>();
-
+  const membership = memberships?.find((m) => m.salon_id === active?.salon_id) ?? memberships?.[0];
   if (!membership) return null;
 
-  return { id: user.id, salon_id: salonId, role: membership.role };
+  return {
+    id:       user.id,
+    salon_id: membership.salon_id,
+    role:     membership.role === 'owner' ? 'owner' : 'operator',
+  };
 }

@@ -54,7 +54,7 @@ export const productCategoriesConfig: EntityImportConfig<ProductCategoryRow> = {
   },
   llmDomainHint: 'salon product categories (e.g. shampoo, color, styling tools)',
   transformRow,
-  dedupKeys: [{ rowField: 'name', column: 'name', normalize: 'lower-trim' }],
+  dedupKeys: [{ rowField: 'name', column: 'name' }],
   buildInsertPayload: (row, { salonId }) => ({
     salon_id: salonId,
     name: row.name,

@@ -11,6 +11,8 @@
  *  • If input starts with `+`, take the country dial code (1-3 digits) as
  *    prefix and the rest as national number.
  *  • If input starts with `00`, treat as international (00 + dial code + number).
+ *  • If the digits are an Italian number with 39 glued in front (393331234567),
+ *    drop the 39. Ten digits starting with 39 are a mobile (391, 392, 393...).
  *  • Otherwise assume IT (+39). Italian mobiles start with 3 (10 digits),
  *    landlines start with 0 (8-12 digits incl. leading 0).
  *
@@ -46,6 +48,10 @@ export function parsePhone(raw: string | null | undefined): { phonePrefix: strin
     const rest = digitsOnly.slice(2);
     return { phonePrefix: `+${rest.slice(0, 2)}`, phoneNumber: rest.slice(2) };
   }
+
+  // 39 without a sign, followed by a whole mobile (3...) or landline (0...)
+  const glued = digitsOnly.match(/^39(3\d{8,9}|0\d{8,10})$/);
+  if (glued) return { phonePrefix: '+39', phoneNumber: glued[1] };
 
   // Default: Italian
   return { phonePrefix: '+39', phoneNumber: digitsOnly };
@@ -159,10 +165,23 @@ export function titleCase(raw: string | null | undefined): string | null {
     .join(' ');
 }
 
+/** Italian thousands: groups of exactly three digits, not starting with 0. */
+const DOT_THOUSANDS = /^-?[1-9]\d{0,2}(\.\d{3})+$/;
+const COMMA_THOUSANDS = /^-?[1-9]\d{0,2}(,\d{3}){2,}$/;
+
 /**
- * Parses a number from a free-form string. Accepts both Italian (1.234,56) and
- * English (1,234.56) formats, plus currency symbols and common units. Returns
- * null on unparseable input.
+ * Parses a number from a free-form string, dropping currency symbols and units.
+ * Returns null on unparseable input. Which separator is the decimal one:
+ *
+ *  - both '.' and ',': the last one (1.234,56 and 1,234.56 are both 1234.56);
+ *  - only dots: the digits after the dot decide. Exactly three, after a group
+ *    that does not start with 0, mean thousands (1.200 is 1200, 1.200.000 is
+ *    1200000). Any other count means decimals (12.50 is 12.5, 0.250 is 0.25);
+ *  - only one comma: decimal, always (12,50 is 12.5, 1,255 is 1.255). Repeated
+ *    commas are English thousands (1,200,000).
+ *
+ * Numeric Excel cells reach this function written with a comma (see parseFile),
+ * so a real 1.255 is never taken for 1255.
  */
 export function parseNumber(raw: string | null | undefined): number | null {
   if (raw == null) return null;
@@ -172,20 +191,18 @@ export function parseNumber(raw: string | null | undefined): number | null {
   // Strip currency / spaces / non-numeric clutter except separators and minus
   s = s.replace(/[^0-9,.\-]/g, '');
   if (!s) return null;
-  // If both '.' and ',' are present, the LAST one is the decimal separator
   const lastDot = s.lastIndexOf('.');
   const lastComma = s.lastIndexOf(',');
   if (lastDot >= 0 && lastComma >= 0) {
     if (lastComma > lastDot) {
-      // Italian: '.' = thousands, ',' = decimal
       s = s.replace(/\./g, '').replace(',', '.');
     } else {
-      // English: ',' = thousands, '.' = decimal
       s = s.replace(/,/g, '');
     }
   } else if (lastComma >= 0) {
-    // Single ',' — treat as decimal
-    s = s.replace(',', '.');
+    s = COMMA_THOUSANDS.test(s) ? s.replace(/,/g, '') : s.replace(',', '.');
+  } else if (DOT_THOUSANDS.test(s)) {
+    s = s.replace(/\./g, '');
   }
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
@@ -198,6 +215,29 @@ export function parseInteger(raw: string | null | undefined): number | null {
   const n = parseNumber(raw);
   if (n == null) return null;
   return Math.trunc(n);
+}
+
+/**
+ * Parses a duration into whole minutes. '1:30', '01:30', '01:30:00', '1h30' and
+ * '1 ora e 30 min' are 90, '1h' is 60, '1,5 ore' is 90. A single number, alone
+ * or with other text ('45', '30 min'), is already minutes. Anything else, such
+ * as '45/60', returns null.
+ */
+export function parseDuration(raw: string | number | null | undefined): number | null {
+  if (raw == null) return null;
+  if (typeof raw === 'number') return Number.isFinite(raw) ? Math.trunc(raw) : null;
+  const s = raw.trim().toLowerCase();
+  if (!s) return null;
+
+  const clock = s.match(/^(\d{1,2}):([0-5]\d)(?::[0-5]\d)?\s*(?:h|ore|ora)?$/);
+  if (clock) return Number(clock[1]) * 60 + Number(clock[2]);
+
+  const hours = s.match(/^(\d+(?:[.,]\d+)?)\s*(?:h|ore|ora)\.?\s*(?:e\s+)?(?:(\d{1,2})\s*(?:m|min|minuti|')?\.?)?$/);
+  if (hours) return Math.round(Number(hours[1].replace(',', '.')) * 60) + Number(hours[2] ?? 0);
+
+  const numbers = s.match(/\d+(?:[.,]\d+)*/g);
+  if (numbers?.length !== 1 || /\bor[ae]\b|\dh/.test(s)) return null;
+  return parseInteger(numbers[0]);
 }
 
 /**

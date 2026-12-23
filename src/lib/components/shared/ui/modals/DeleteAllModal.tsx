@@ -36,15 +36,18 @@ export function DeleteAllModal({
   const [isDeleting, setIsDeleting] = useState(false);
 
   const label = entityLabel.toLowerCase();
+  // "gli operatori", "i clienti"; "fiches" is the only feminine one.
+  const all = label === 'fiches' ? 'tutte le' : /^[aeiou]/.test(label) ? 'tutti gli' : 'tutti i';
+  const feminine = all === 'tutte le';
   const title = mode === 'all'
-    ? `Elimina tutti i ${label}`
+    ? `Elimina ${all} ${label}`
     : `Elimina ${count} ${label}`;
   const submitLabel = mode === 'all'
-    ? `Elimina tutti (${count})`
+    ? `Elimina ${feminine ? 'tutte' : 'tutti'} (${count})`
     : `Elimina (${count})`;
   const successMessage = mode === 'all'
-    ? `Tutti i ${label} sono stati eliminati.`
-    : `${count} ${label} eliminati.`;
+    ? `${all.charAt(0).toUpperCase()}${all.slice(1)} ${label} sono ${feminine ? 'state eliminate' : 'stati eliminati'}.`
+    : `${count} ${label} ${feminine ? 'eliminate' : 'eliminati'}.`;
 
   const handleDelete = async () => {
     setIsDeleting(true);

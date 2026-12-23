@@ -1,12 +1,13 @@
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { getSessionUser } from '@/lib/auth/session';
 import { isAdmin } from '@/lib/gateway/admins';
 import { PlatformShell } from '@/lib/components/platform/PlatformShell';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export default async function PlatformLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getSessionUser(supabase);
   if (!user || !(await isAdmin(user.id))) notFound();
 
   const admin = createAdminClient();

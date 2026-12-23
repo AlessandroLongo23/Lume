@@ -12,14 +12,9 @@ import { Card, IconTile, Row, SectionTitle, Text } from '@/ui/kit';
 import { radius, space, useTheme } from '@/theme';
 
 export default function Profilo() {
-  const { profile, profiles, selectSalon } = useData();
+  const { profile, profiles, loading, error, refresh, selectSalon } = useData();
   const { colors } = useTheme();
   const [deleting, setDeleting] = useState(false);
-  if (!profile) return <Screen title="Profilo"><Text tone="secondary">Caricamento…</Text></Screen>;
-
-  const name = [profile.first_name, profile.last_name].filter(Boolean).join(' ');
-  const initials = [profile.first_name, profile.last_name].map((s) => s?.[0] ?? '').join('').toUpperCase() || '?';
-  const phoneLine = phone(profile.phone_prefix, profile.phone_number);
 
   function confirmSignOut() {
     Alert.alert(
@@ -57,6 +52,38 @@ export default function Profilo() {
       ],
     );
   }
+
+  const account = (
+    <View>
+      <SectionTitle>Account</SectionTitle>
+      <Card padded={false}>
+        <Row leading={<IconTile icon={ShieldCheck} size={36} />} title="Privacy" detail="Come trattiamo i tuoi dati" onPress={() => Linking.openURL('https://lume.app/privacy')} />
+        <Row leading={<IconTile icon={LogOut} size={36} />} title="Esci" onPress={confirmSignOut} />
+        <Row
+          leading={<IconTile icon={Trash2} size={36} />}
+          title={deleting ? 'Eliminazione…' : "Elimina l'account"}
+          titleTone="danger"
+          onPress={deleting ? undefined : confirmDelete}
+          last
+        />
+      </Card>
+    </View>
+  );
+
+  if (!profile) {
+    if (loading) return <Screen title="Profilo"><Text tone="secondary">Caricamento…</Text></Screen>;
+    // No salon left (the client was archived) or no connection: leaving and deleting the account stay possible.
+    return (
+      <Screen title="Profilo" onRefresh={refresh}>
+        <Text tone="secondary">{error ?? "Il tuo accesso non è più collegato a un salone. Chiedi al salone un nuovo codice per l'app."}</Text>
+        {account}
+      </Screen>
+    );
+  }
+
+  const name = [profile.first_name, profile.last_name].filter(Boolean).join(' ');
+  const initials = [profile.first_name, profile.last_name].map((s) => s?.[0] ?? '').join('').toUpperCase() || '?';
+  const phoneLine = phone(profile.phone_prefix, profile.phone_number);
 
   return (
     <Screen title="Profilo">
@@ -120,20 +147,7 @@ export default function Profilo() {
         </Card>
       </View>
 
-      <View>
-        <SectionTitle>Account</SectionTitle>
-        <Card padded={false}>
-          <Row leading={<IconTile icon={ShieldCheck} size={36} />} title="Privacy" detail="Come trattiamo i tuoi dati" onPress={() => Linking.openURL('https://lume.app/privacy')} />
-          <Row leading={<IconTile icon={LogOut} size={36} />} title="Esci" onPress={confirmSignOut} />
-          <Row
-            leading={<IconTile icon={Trash2} size={36} />}
-            title={deleting ? 'Eliminazione…' : "Elimina l'account"}
-            titleTone="danger"
-            onPress={deleting ? undefined : confirmDelete}
-            last
-          />
-        </Card>
-      </View>
+      {account}
 
       <Text variant="caption" tone="muted" style={{ textAlign: 'center' }}>
         Lume {Constants.expoConfig?.version ?? ''}

@@ -47,8 +47,8 @@ export function AddOperatorCredentialsModal({ isOpen, onClose, operator }: AddOp
 
     setSubmitting(true);
     try {
-      await addCredentials(operator.id, { email: form.email.trim(), password: form.password });
-      messagePopup.getState().success('Credenziali create con successo');
+      const { inviteMessage } = await addCredentials(operator.id, { email: form.email.trim(), password: form.password });
+      messagePopup.getState().success(inviteMessage ?? 'Credenziali create con successo');
       onClose();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Errore sconosciuto';

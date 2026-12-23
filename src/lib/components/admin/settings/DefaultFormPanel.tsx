@@ -5,7 +5,7 @@ import { Save, Loader2, RotateCcw } from 'lucide-react';
 import { SettingsCard } from './SettingsCard';
 import { Button } from '@/lib/components/shared/ui/Button';
 import { Select } from '@/lib/components/shared/ui/forms/Select';
-import { FormInput } from '@/lib/components/shared/ui/forms/FormInput';
+import { NumberInput } from '@/lib/components/shared/ui/forms/NumberInput';
 import { Field } from '@/lib/components/shared/ui/forms/Field';
 import { PhonePrefixSelect } from '@/lib/components/shared/ui/forms/PhoneNumber';
 import { useSalonSettingsStore } from '@/lib/stores/salonSettings';
@@ -73,17 +73,19 @@ export function DefaultFormPanel() {
         description="Valori iniziali quando crei un nuovo servizio."
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <FormInput
-            id="svc-duration"
-            label="Durata predefinita"
-            suffix="minuti"
-            type="number"
-            min={5}
-            max={480}
-            step={5}
-            value={form.service_duration_min}
-            onChange={(e) => setField('service_duration_min', Math.max(5, Math.min(480, Number(e.target.value) || 0)))}
-          />
+          <Field id="svc-duration" label="Durata predefinita">
+            {({ id }) => (
+              <NumberInput
+                id={id}
+                suffix="minuti"
+                min={5}
+                max={480}
+                step={5}
+                value={form.service_duration_min}
+                onChange={(v) => setField('service_duration_min', v ?? 5)}
+              />
+            )}
+          </Field>
         </div>
       </SettingsCard>
 
@@ -92,26 +94,30 @@ export function DefaultFormPanel() {
         description="Validità e tipo di sconto preimpostati alla creazione."
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <FormInput
-            id="gc-validity"
-            label="Validità gift card"
-            suffix="mesi"
-            type="number"
-            min={1}
-            max={120}
-            value={form.gift_card_validity_months}
-            onChange={(e) => setField('gift_card_validity_months', Math.max(1, Math.min(120, Number(e.target.value) || 1)))}
-          />
-          <FormInput
-            id="gcoupon-validity"
-            label="Validità coupon regalo"
-            suffix="mesi"
-            type="number"
-            min={1}
-            max={120}
-            value={form.gift_coupon_validity_months}
-            onChange={(e) => setField('gift_coupon_validity_months', Math.max(1, Math.min(120, Number(e.target.value) || 1)))}
-          />
+          <Field id="gc-validity" label="Validità gift card">
+            {({ id }) => (
+              <NumberInput
+                id={id}
+                suffix="mesi"
+                min={1}
+                max={120}
+                value={form.gift_card_validity_months}
+                onChange={(v) => setField('gift_card_validity_months', v ?? 1)}
+              />
+            )}
+          </Field>
+          <Field id="gcoupon-validity" label="Validità coupon regalo">
+            {({ id }) => (
+              <NumberInput
+                id={id}
+                suffix="mesi"
+                min={1}
+                max={120}
+                value={form.gift_coupon_validity_months}
+                onChange={(v) => setField('gift_coupon_validity_months', v ?? 1)}
+              />
+            )}
+          </Field>
           <Field className="sm:col-span-2" id="gcoupon-type" label="Tipo di sconto predefinito (coupon regalo)">
             {({ id }) => (
               <Select
@@ -137,26 +143,30 @@ export function DefaultFormPanel() {
         description="Numeri tipici e metodo di pagamento preferito alla creazione."
       >
         <div className="grid gap-4 sm:grid-cols-3">
-          <FormInput
-            id="abb-treatments"
-            label="Sedute predefinite"
-            type="number"
-            min={1}
-            max={999}
-            value={form.abbonamento_treatments}
-            onChange={(e) => setField('abbonamento_treatments', Math.max(1, Math.min(999, Number(e.target.value) || 1)))}
-          />
-          <FormInput
-            id="abb-discount"
-            label="Sconto predefinito"
-            suffix="%"
-            type="number"
-            min={0}
-            max={100}
-            step={1}
-            value={form.abbonamento_discount_percent}
-            onChange={(e) => setField('abbonamento_discount_percent', Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
-          />
+          <Field id="abb-treatments" label="Sedute predefinite">
+            {({ id }) => (
+              <NumberInput
+                id={id}
+                min={1}
+                max={999}
+                value={form.abbonamento_treatments}
+                onChange={(v) => setField('abbonamento_treatments', v ?? 1)}
+              />
+            )}
+          </Field>
+          <Field id="abb-discount" label="Sconto predefinito">
+            {({ id }) => (
+              <NumberInput
+                id={id}
+                suffix="%"
+                min={0}
+                max={100}
+                step={1}
+                value={form.abbonamento_discount_percent}
+                onChange={(v) => setField('abbonamento_discount_percent', v ?? 0)}
+              />
+            )}
+          </Field>
           <Field id="abb-payment" label="Metodo di pagamento">
             {({ id }) => (
               <Select

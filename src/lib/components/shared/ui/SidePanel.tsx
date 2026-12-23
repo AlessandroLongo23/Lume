@@ -4,6 +4,8 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { DURATION, EASE_OUT } from '@/lib/const/motion';
+import { useDialogEscape } from '@/lib/hooks/useDialogEscape';
+import { useScrollLock } from '@/lib/hooks/useScrollLock';
 import { DIALOG_BACKDROP, DialogHeader } from './modals/dialogParts';
 
 interface SidePanelProps {
@@ -22,18 +24,8 @@ export function SidePanel({ isOpen, onClose, title, children }: SidePanelProps) 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setMounted(true), []);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [isOpen, onClose]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = ''; };
-  }, [isOpen]);
+  useDialogEscape(isOpen, onClose);
+  useScrollLock(isOpen);
 
   if (!mounted) return null;
 

@@ -6,7 +6,7 @@ import type { ImportEntity } from '../entities/types';
  * any entity in wave N+1, because rows in wave N+1 may reference them by FK.
  *
  * Within a wave, entities can commit in parallel (their target tables are
- * disjoint), so the orchestrator fans out via Inngest.
+ * disjoint). Files of the same entity commit one after the other.
  */
 export const COMMIT_WAVES: ReadonlyArray<readonly ImportEntity[]> = [
   ['productCategories', 'manufacturers', 'suppliers', 'serviceCategories', 'clientCategories'],

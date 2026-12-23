@@ -13,6 +13,7 @@ import { AddServiceModal } from '@/lib/components/admin/services/AddServiceModal
 import { AddServiceCategoryModal } from '@/lib/components/admin/services/AddServiceCategoryModal';
 import { ServicesTable } from '@/lib/components/admin/services/ServicesTable';
 import { CategorieServiziTab } from '@/lib/components/admin/services/CategorieServiziTab';
+import { serviceExportColumns, SERVICE_CATEGORY_EXPORT_COLUMNS } from '@/lib/components/admin/services/serviceExportColumns';
 import { PageHeader } from '@/lib/components/shared/ui/PageHeader';
 import { TabBar, TabButton } from '@/lib/components/shared/ui/Tabs';
 import { Button } from '@/lib/components/shared/ui/Button';
@@ -21,6 +22,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useOrderedTabs } from '@/lib/hooks/useOrderedTabs';
 import { TAB_DEFAULTS } from '@/lib/const/tab-defaults';
 import { emitTourEvent } from '@/lib/tutorials/tourEvents';
+import { exportTable } from '@/lib/utils/tableExport';
 
 type Tab = 'servizi' | 'categorie';
 
@@ -122,6 +124,27 @@ export default function ServiziPage() {
   const tabArchivedCount = isServiziTab ? servicesArchivedCount : categoriesArchivedCount;
   const entityLabel = isServiziTab ? 'servizi' : 'categorie';
 
+  // The whole list; the table's own export menu covers the filtered rows.
+  const downloadPdf = () => {
+    if (isServiziTab) {
+      exportTable(
+        'pdf',
+        visibleServices,
+        serviceExportColumns(categories, usageCounts),
+        'servizi',
+        servicesShowArchived ? 'Servizi archiviati' : 'Listino servizi',
+      );
+    } else {
+      exportTable(
+        'pdf',
+        visibleCategories,
+        SERVICE_CATEGORY_EXPORT_COLUMNS,
+        'categorie-servizi',
+        categoriesShowArchived ? 'Categorie servizi archiviate' : 'Categorie servizi',
+      );
+    }
+  };
+
   const menuItems: DropdownMenuItem[] = [
     {
       label: tabShowArchived ? `Mostra ${entityLabel} attivi` : `Mostra ${entityLabel} archiviati`,
@@ -130,7 +153,9 @@ export default function ServiziPage() {
       badge: tabArchivedCount > 0 ? tabArchivedCount : undefined,
     },
     { label: IMPORT_ENTITY_FOR_TAB[activeTab].label, icon: ArrowDownToLine, onClick: () => setShowImport(true) },
-    { label: 'Scarica PDF', icon: FileDown, onClick: () => { /* TODO: export PDF */ } },
+    ...((isServiziTab ? visibleServices : visibleCategories).length > 0
+      ? [{ label: 'Scarica PDF', icon: FileDown, onClick: downloadPdf }]
+      : []),
     ...(isServiziTab && services.length > 0
       ? ([{ label: 'Elimina tutti', icon: Trash2, onClick: () => setShowDeleteAll(true), destructive: true }] as DropdownMenuItem[])
       : []),
@@ -152,8 +177,8 @@ export default function ServiziPage() {
         count={services.length}
         cascadeNotice={
           <>
-            Verranno eliminati anche i <strong>servizi presenti nelle fiche già esistenti</strong>:
-            lo storico dei trattamenti effettuati ne risulterà parzialmente alterato.
+            Le fiche già esistenti restano com&apos;erano, con il nome e il prezzo dei servizi:
+            <strong> il bilancio non cambia</strong>.
           </>
         }
         onConfirm={deleteAllServices}
@@ -211,7 +236,8 @@ export default function ServiziPage() {
 
         {/* Tab content */}
         {activeTab === 'servizi' && (
-          isLoading ? (
+          // Skeleton on the first load only: a realtime refetch must not unmount the list and its filters.
+          isLoading && services.length === 0 ? (
             <TableSkeleton />
           ) : services.length === 0 ? (
             <EmptyState
@@ -240,7 +266,7 @@ export default function ServiziPage() {
           )
         )}
         {activeTab === 'categorie' && (
-          isCategoriesLoading ? (
+          isCategoriesLoading && categories.length === 0 ? (
             <TableSkeleton />
           ) : categories.length === 0 ? (
             <EmptyState

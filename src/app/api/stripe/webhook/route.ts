@@ -1,31 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { SupabaseClient } from '@supabase/supabase-js';
 import { addMonths } from 'date-fns';
+import type Stripe from 'stripe';
 import { getStripe } from '@/lib/stripe/client';
-import Stripe from 'stripe';
-import { createAdminClient } from '@/lib/supabase/admin';
-import { tierFromSubscription } from '@/lib/stripe/prices';
+import { syncSubscription } from '@/lib/stripe/syncSubscription';
 import { WHATSAPP_PACKS, isWhatsAppPackId } from '@/lib/stripe/whatsappPacks';
+import { createAdminClient, type AdminClient } from '@/lib/supabase/admin';
+
+// Stripe may deliver an event twice or out of order, and retries it for days
+// when the answer is not 2xx. Every handler below can therefore run again
+// safely, and throws when something fails so that Stripe does retry.
 
 const REFERRAL_CAP = 6;
 
-function derivePlan(subscription: Stripe.Subscription): 'monthly' | 'yearly' | null {
-  const item = subscription.items.data[0];
-  if (!item) return null;
-  const interval = item.price.recurring?.interval;
-  if (interval === 'month') return 'monthly';
-  if (interval === 'year') return 'yearly';
-  return null;
-}
+const idOf = (ref: string | { id: string } | null | undefined): string | null =>
+  typeof ref === 'string' ? ref : ref?.id ?? null;
 
 // A paid WhatsApp pack: add its credits. grant_whatsapp_topup is idempotent on
 // the session id, so a redelivered event grants once. The credit count comes
 // from WHATSAPP_PACKS, never from the client.
-async function handleWhatsAppPackPaid(session: Stripe.Checkout.Session) {
+async function handleWhatsAppPackPaid(admin: AdminClient, session: Stripe.Checkout.Session) {
   const salonId = session.metadata?.salon_id;
   const pack = session.metadata?.whatsapp_pack;
   if (!salonId || !isWhatsAppPackId(pack) || session.payment_status !== 'paid') return;
-  const { error } = await createAdminClient().rpc('grant_whatsapp_topup', {
+  const { error } = await admin.rpc('grant_whatsapp_topup', {
     p_salon_id: salonId,
     p_credits: WHATSAPP_PACKS[pack].credits,
     p_session_id: session.id,
@@ -33,279 +30,205 @@ async function handleWhatsAppPackPaid(session: Stripe.Checkout.Session) {
   if (error) throw error;
 }
 
-async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
+async function handleCheckoutCompleted(admin: AdminClient, session: Stripe.Checkout.Session) {
   if (session.mode === 'payment' && session.metadata?.kind === 'whatsapp_pack') {
-    await handleWhatsAppPackPaid(session);
+    await handleWhatsAppPackPaid(admin, session);
     return;
   }
   const salonId = session.metadata?.salon_id;
-  if (!salonId || !session.subscription || !session.customer) return;
-
-  const supabaseAdmin = createAdminClient();
-  const subscriptionId = typeof session.subscription === 'string'
-    ? session.subscription
-    : session.subscription.id;
-  const customerId = typeof session.customer === 'string'
-    ? session.customer
-    : session.customer.id;
-
-  // Retrieve full subscription to get status and period end
-  const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
-  const plan = derivePlan(subscription);
-  const periodEnd = subscription.items.data[0]?.current_period_end;
-
-  await supabaseAdmin
-    .from('salons')
-    .update({
-      stripe_customer_id: customerId,
-      stripe_subscription_id: subscriptionId,
-      subscription_status: 'active',
-      subscription_plan: plan,
-      subscription_tier: tierFromSubscription(subscription),
-      subscription_ends_at: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
-    })
-    .eq('id', salonId);
+  const subscriptionId = idOf(session.subscription);
+  if (!salonId || !subscriptionId) return;
+  await syncSubscription(admin, subscriptionId, { salonId, fromCheckout: true });
 }
 
-async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
-  const salonId = subscription.metadata?.salon_id;
-  const supabaseAdmin = createAdminClient();
-
-  // Find salon by subscription ID if no metadata
-  let targetSalonId: string | undefined = salonId;
-  if (!targetSalonId) {
-    const { data } = await supabaseAdmin
-      .from('salons')
-      .select('id')
-      .eq('stripe_subscription_id', subscription.id)
-      .single();
-    targetSalonId = data?.id;
-  }
-  if (!targetSalonId) return;
-
-  const plan = derivePlan(subscription);
-  const periodEnd = subscription.items.data[0]?.current_period_end;
-
-  await supabaseAdmin
-    .from('salons')
-    .update({
-      subscription_status: subscription.status === 'active' ? 'active' : subscription.status,
-      subscription_plan: plan,
-      subscription_tier: tierFromSubscription(subscription),
-      subscription_ends_at: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
-    })
-    .eq('id', targetSalonId);
+async function markEarned(admin: AdminClient, creditId: string) {
+  const { error } = await admin
+    .from('referral_credits')
+    .update({ status: 'earned', earned_at: new Date().toISOString() })
+    .eq('id', creditId)
+    .eq('status', 'pending');
+  if (error) throw error;
 }
 
-async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
-  const supabaseAdmin = createAdminClient();
+/**
+ * Pushes the referrer's renewal one month forward for one credit, by moving
+ * the subscription's trial_end, so "Prossimo addebito" shows the reward.
+ *
+ * The new date is written on the credit before Stripe is called. A run that
+ * stops halfway and is retried reuses that date and never adds a second month.
+ *
+ * When two referred salons first pay in the same moment, both runs can start
+ * from the same renewal date and one month is lost; referral_credits keeps the
+ * dates needed to put it right.
+ */
+async function applyReferralExtension(admin: AdminClient, referrerSalonId: string, creditId: string): Promise<void> {
+  const [{ data: referrer, error: referrerError }, { data: credit, error: creditError }] = await Promise.all([
+    admin.from('salons').select('stripe_subscription_id').eq('id', referrerSalonId).single(),
+    admin.from('referral_credits').select('status, new_period_end').eq('id', creditId).single(),
+  ]);
+  if (referrerError) throw referrerError;
+  if (creditError) throw creditError;
+  if (credit.status === 'applied') return;
 
-  await supabaseAdmin
-    .from('salons')
-    .update({
-      subscription_status: 'canceled',
-      subscription_tier: null,
-      subscription_ends_at: null,
-      stripe_subscription_id: null,
-    })
-    .eq('stripe_subscription_id', subscription.id);
-}
+  // Not subscribed yet: the credit waits for the referrer's own first payment.
+  if (!referrer.stripe_subscription_id) return markEarned(admin, creditId);
 
-// Pushes the referrer's subscription trial_end forward by one month per credit.
-// Replaces the previous Stripe customer-balance approach: now the renewal date
-// itself shifts, so the UI ("Prossimo addebito") reflects the reward directly.
-//
-// Concurrency note: when two referred salons make their first payment within
-// the same window, both webhooks read the same current_period_end from Stripe
-// and one extension can be lost. Acceptable for v1 (cap is 6 per referrer);
-// rare event, recoverable from referral_credits audit trail.
-async function applyReferralExtension(
-  supabaseAdmin: SupabaseClient,
-  referrerSalonId: string,
-  creditId: string
-): Promise<void> {
-  const { data: referrerSalon } = await supabaseAdmin
-    .from('salons')
-    .select('stripe_subscription_id')
-    .eq('id', referrerSalonId)
-    .single();
-
-  // Referrer hasn't subscribed yet — mark earned, retroactively applied
-  // when they make their own first payment (handled in handleInvoicePaymentSucceeded).
-  if (!referrerSalon?.stripe_subscription_id) {
-    await supabaseAdmin
-      .from('referral_credits')
-      .update({ status: 'earned', earned_at: new Date().toISOString() })
-      .eq('id', creditId);
-    return;
-  }
-
-  const subscription = await getStripe().subscriptions.retrieve(referrerSalon.stripe_subscription_id);
-
-  // Skip if subscription is canceling at period end — would feel punitive to
-  // auto-extend something the user has already chosen to end.
-  if (subscription.cancel_at_period_end) {
-    await supabaseAdmin
-      .from('referral_credits')
-      .update({ status: 'earned', earned_at: new Date().toISOString() })
-      .eq('id', creditId);
-    return;
-  }
+  const subscription = await getStripe().subscriptions.retrieve(referrer.stripe_subscription_id);
+  // Already ended, or set to end: do not extend what the owner chose to stop.
+  if (subscription.cancel_at_period_end || subscription.status === 'canceled') return markEarned(admin, creditId);
 
   const periodEndSec = subscription.items.data[0]?.current_period_end;
-  if (!periodEndSec) return;
+  if (!periodEndSec) throw new Error(`Subscription ${subscription.id} has no period end`);
+  const periodEnd = new Date(periodEndSec * 1000);
 
-  const previousPeriodEnd = new Date(periodEndSec * 1000);
-  const baseDate = previousPeriodEnd.getTime() > Date.now() ? previousPeriodEnd : new Date();
-  const newPeriodEnd = addMonths(baseDate, 1);
-  const newTrialEndSec = Math.floor(newPeriodEnd.getTime() / 1000);
+  let newPeriodEnd: Date;
+  if (credit.new_period_end) {
+    newPeriodEnd = new Date(credit.new_period_end);
+  } else {
+    newPeriodEnd = addMonths(periodEnd.getTime() > Date.now() ? periodEnd : new Date(), 1);
+    newPeriodEnd.setMilliseconds(0);
+    const { error } = await admin
+      .from('referral_credits')
+      .update({ previous_period_end: periodEnd.toISOString(), new_period_end: newPeriodEnd.toISOString() })
+      .eq('id', creditId);
+    if (error) throw error;
+  }
 
-  await getStripe().subscriptions.update(subscription.id, {
-    trial_end: newTrialEndSec,
-    proration_behavior: 'none',
-  });
+  if (periodEnd < newPeriodEnd) {
+    await getStripe().subscriptions.update(subscription.id, {
+      trial_end: Math.floor(newPeriodEnd.getTime() / 1000),
+      proration_behavior: 'none',
+    });
+  }
 
-  const nowIso = new Date().toISOString();
-  await supabaseAdmin
-    .from('referral_credits')
-    .update({
-      status: 'applied',
-      earned_at: nowIso,
-      applied_at: nowIso,
-      previous_period_end: previousPeriodEnd.toISOString(),
-      new_period_end: newPeriodEnd.toISOString(),
-    })
-    .eq('id', creditId);
-
-  await supabaseAdmin
+  const { error: salonError } = await admin
     .from('salons')
     .update({ referral_extension_until: newPeriodEnd.toISOString() })
     .eq('id', referrerSalonId);
+  if (salonError) throw salonError;
+
+  // Last, so that a run stopped before this point starts again.
+  const nowIso = new Date().toISOString();
+  const { error } = await admin
+    .from('referral_credits')
+    .update({ status: 'applied', earned_at: nowIso, applied_at: nowIso })
+    .eq('id', creditId);
+  if (error) throw error;
 }
 
-async function handleInvoicePaymentSucceeded(invoice: Stripe.Invoice) {
-  // Only process the very first subscription payment (referral trigger)
-  if (invoice.billing_reason !== 'subscription_create') return;
+async function countCredits(admin: AdminClient, referrerSalonId: string, statuses: ('earned' | 'applied')[]) {
+  const { count, error } = await admin
+    .from('referral_credits')
+    .select('id', { count: 'exact', head: true })
+    .eq('referrer_salon_id', referrerSalonId)
+    .in('status', statuses);
+  if (error) throw error;
+  return count ?? 0;
+}
 
-  const customerId = typeof invoice.customer === 'string'
-    ? invoice.customer
-    : invoice.customer?.id;
+async function handleInvoicePaid(admin: AdminClient, invoice: Stripe.Invoice) {
+  const subscriptionId = idOf(invoice.parent?.subscription_details?.subscription);
+  if (!subscriptionId) return;
+  await syncSubscription(admin, subscriptionId);
+
+  // Referrals are rewarded on the first payment of a subscription only.
+  if (invoice.billing_reason !== 'subscription_create') return;
+  const customerId = idOf(invoice.customer);
   if (!customerId) return;
 
-  const supabaseAdmin = createAdminClient();
-
-  // Find the salon that just paid
-  const { data: paidSalon } = await supabaseAdmin
+  const { data: paidSalon, error: salonError } = await admin
     .from('salons')
     .select('id, referred_by_salon_id')
     .eq('stripe_customer_id', customerId)
-    .single();
-
+    .maybeSingle();
+  if (salonError) throw salonError;
   if (!paidSalon) return;
 
-  // (1) Forward credit: this salon was referred — reward the referrer.
+  // (1) This salon was referred: reward the referrer.
   if (paidSalon.referred_by_salon_id) {
-    const { data: credit } = await supabaseAdmin
+    const referrerId = paidSalon.referred_by_salon_id;
+    const { data: credit, error } = await admin
       .from('referral_credits')
       .select('id')
-      .eq('referrer_salon_id', paidSalon.referred_by_salon_id)
+      .eq('referrer_salon_id', referrerId)
       .eq('referred_salon_id', paidSalon.id)
       .eq('status', 'pending')
-      .single();
+      .maybeSingle();
+    if (error) throw error;
 
     if (credit) {
-      const { count } = await supabaseAdmin
-        .from('referral_credits')
-        .select('id', { count: 'exact', head: true })
-        .eq('referrer_salon_id', paidSalon.referred_by_salon_id)
-        .in('status', ['earned', 'applied']);
-
-      if ((count ?? 0) >= REFERRAL_CAP) {
-        await supabaseAdmin
-          .from('referral_credits')
-          .update({ status: 'earned', earned_at: new Date().toISOString() })
-          .eq('id', credit.id);
+      if (await countCredits(admin, referrerId, ['earned', 'applied']) >= REFERRAL_CAP) {
+        await markEarned(admin, credit.id);
       } else {
-        await applyReferralExtension(supabaseAdmin, paidSalon.referred_by_salon_id, credit.id);
+        await applyReferralExtension(admin, referrerId, credit.id);
       }
     }
   }
 
-  // (2) Backward credit: this salon may have referred others before subscribing.
-  // Apply any of their own 'earned' credits now that they have an active sub.
-  const { data: ownEarnedCredits } = await supabaseAdmin
+  // (2) This salon referred others before subscribing: apply the credits it
+  // already earned, now that it has a subscription.
+  const { data: ownCredits, error: ownError } = await admin
     .from('referral_credits')
     .select('id')
     .eq('referrer_salon_id', paidSalon.id)
     .eq('status', 'earned');
+  if (ownError) throw ownError;
 
-  for (const credit of ownEarnedCredits ?? []) {
-    const { count } = await supabaseAdmin
-      .from('referral_credits')
-      .select('id', { count: 'exact', head: true })
-      .eq('referrer_salon_id', paidSalon.id)
-      .eq('status', 'applied');
-
-    if ((count ?? 0) >= REFERRAL_CAP) break;
-
-    await applyReferralExtension(supabaseAdmin, paidSalon.id, credit.id);
+  for (const credit of ownCredits ?? []) {
+    if (await countCredits(admin, paidSalon.id, ['applied']) >= REFERRAL_CAP) break;
+    await applyReferralExtension(admin, paidSalon.id, credit.id);
   }
 }
 
-async function handleInvoicePaymentFailed(invoice: Stripe.Invoice) {
-  const customerId = typeof invoice.customer === 'string'
-    ? invoice.customer
-    : invoice.customer?.id;
-  if (!customerId) return;
-
-  const supabaseAdmin = createAdminClient();
-  await supabaseAdmin
-    .from('salons')
-    .update({ subscription_status: 'past_due' })
-    .eq('stripe_customer_id', customerId);
+// The subscription's own status says whether the salon is behind: a failed
+// invoice for something else, or one paid in the meantime, changes nothing.
+async function handleInvoicePaymentFailed(admin: AdminClient, invoice: Stripe.Invoice) {
+  const subscriptionId = idOf(invoice.parent?.subscription_details?.subscription);
+  if (subscriptionId) await syncSubscription(admin, subscriptionId);
 }
 
 export async function POST(request: NextRequest) {
   const body = await request.text();
   const signature = request.headers.get('stripe-signature');
-
   if (!signature) {
     return NextResponse.json({ error: 'Missing signature' }, { status: 400 });
   }
 
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!secret) {
+    console.error('STRIPE_WEBHOOK_SECRET is not set');
+    return NextResponse.json({ error: 'Webhook not configured' }, { status: 500 });
+  }
+
   let event: Stripe.Event;
   try {
-    event = getStripe().webhooks.constructEvent(
-      body,
-      signature,
-      process.env.STRIPE_WEBHOOK_SECRET!
-    );
+    event = getStripe().webhooks.constructEvent(body, signature, secret);
   } catch (err) {
     console.error('Webhook signature verification failed:', err);
     return NextResponse.json({ error: 'Invalid signature' }, { status: 400 });
   }
 
   try {
+    const admin = createAdminClient();
     switch (event.type) {
       case 'checkout.session.completed':
-        await handleCheckoutCompleted(event.data.object as Stripe.Checkout.Session);
+      case 'checkout.session.async_payment_succeeded':
+        await handleCheckoutCompleted(admin, event.data.object);
         break;
       case 'customer.subscription.updated':
-        await handleSubscriptionUpdated(event.data.object as Stripe.Subscription);
-        break;
       case 'customer.subscription.deleted':
-        await handleSubscriptionDeleted(event.data.object as Stripe.Subscription);
+        await syncSubscription(admin, event.data.object.id);
         break;
       case 'invoice.payment_succeeded':
-        await handleInvoicePaymentSucceeded(event.data.object as Stripe.Invoice);
+        await handleInvoicePaid(admin, event.data.object);
         break;
       case 'invoice.payment_failed':
-        await handleInvoicePaymentFailed(event.data.object as Stripe.Invoice);
+        await handleInvoicePaymentFailed(admin, event.data.object);
         break;
     }
   } catch (error) {
-    console.error(`Webhook handler error for ${event.type}:`, error);
-    // Still return 200 to prevent Stripe from retrying on app-level errors
+    console.error(`Webhook handler error for ${event.type} (${event.id}):`, error);
+    return NextResponse.json({ error: 'Handler failed' }, { status: 500 });
   }
 
   return new Response('ok', { status: 200 });

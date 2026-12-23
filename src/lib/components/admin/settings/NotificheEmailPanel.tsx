@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react';
 import { Save, Loader2, Eye } from 'lucide-react';
 import { SwitchRow } from '@/lib/components/shared/ui/forms/SwitchRow';
 import { Button } from '@/lib/components/shared/ui/Button';
+import { Field } from '@/lib/components/shared/ui/forms/Field';
 import { FormInput } from '@/lib/components/shared/ui/forms/FormInput';
+import { NumberInput } from '@/lib/components/shared/ui/forms/NumberInput';
 import { SettingsCard } from './SettingsCard';
 import { BookingEmailPreviewModal } from './BookingEmailPreviewModal';
 import { useSalonSettingsStore } from '@/lib/stores/salonSettings';
@@ -19,8 +21,6 @@ interface FormState {
   appointment_reminder_enabled: boolean;
   appointment_reminder_hours: number;
   appointment_reminder_whatsapp: boolean;
-  birthday_wishes_enabled: boolean;
-  fiche_by_email_enabled: boolean;
 }
 
 const DEFAULT_REMINDER_HOURS = 24;
@@ -32,8 +32,6 @@ function fromSettings(en: SalonEmailNotifications | undefined): FormState {
     appointment_reminder_enabled: en?.appointment_reminder?.enabled ?? false,
     appointment_reminder_hours: en?.appointment_reminder?.hours_before ?? DEFAULT_REMINDER_HOURS,
     appointment_reminder_whatsapp: en?.appointment_reminder?.whatsapp ?? false,
-    birthday_wishes_enabled: en?.birthday_wishes?.enabled ?? false,
-    fiche_by_email_enabled: en?.fiche_by_email?.enabled ?? false,
   };
 }
 
@@ -82,8 +80,6 @@ export function NotificheEmailPanel() {
           hours_before: form.appointment_reminder_hours,
           whatsapp: form.appointment_reminder_whatsapp,
         },
-        birthday_wishes: { enabled: form.birthday_wishes_enabled },
-        fiche_by_email: { enabled: form.fiche_by_email_enabled },
       };
       await updateSettings({ email_notifications: payload });
       messagePopup.getState().success('Notifiche email salvate');
@@ -125,7 +121,7 @@ export function NotificheEmailPanel() {
 
       <SettingsCard
         title="Mittente"
-        description="Nome e indirizzo email mostrati come mittente delle email transazionali."
+        description="Il nome che i clienti vedono nelle email del salone e l'indirizzo a cui arrivano le loro risposte."
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <FormInput
@@ -134,7 +130,7 @@ export function NotificheEmailPanel() {
             maxLength={80}
             value={form.sender_name}
             onChange={(e) => setField('sender_name', e.target.value)}
-            placeholder="Salone Mario"
+            placeholder={settings?.name ?? 'Nome del salone'}
           />
           <FormInput
             id="reply-to"
@@ -159,24 +155,21 @@ export function NotificheEmailPanel() {
           onChange={() => setField('appointment_reminder_enabled', !form.appointment_reminder_enabled)}
         />
         <div className={`mt-4 transition-opacity ${form.appointment_reminder_enabled ? '' : 'opacity-50 pointer-events-none'}`}>
-          <FormInput
-            id="reminder-hours"
-            label="Ore di anticipo"
-            suffix="ore prima"
-            type="number"
-            min={1}
-            max={168}
-            value={form.appointment_reminder_hours}
-            onChange={(e) =>
-              setField(
-                'appointment_reminder_hours',
-                Math.max(1, Math.min(168, Number(e.target.value) || 1)),
-              )
-            }
-            disabled={!form.appointment_reminder_enabled}
-            fieldClassName="w-44"
-            className="tabular-nums"
-          />
+          <Field label="Ore di anticipo" className="w-44">
+            {({ id, describedBy, invalid }) => (
+              <NumberInput
+                id={id}
+                aria-describedby={describedBy}
+                aria-invalid={invalid}
+                suffix="ore prima"
+                min={1}
+                max={168}
+                value={form.appointment_reminder_hours}
+                onChange={(v) => setField('appointment_reminder_hours', v ?? 1)}
+                disabled={!form.appointment_reminder_enabled}
+              />
+            )}
+          </Field>
           {WHATSAPP_REMINDERS_LIVE && (
             <SwitchRow
               className="mt-4"
@@ -187,30 +180,6 @@ export function NotificheEmailPanel() {
             />
           )}
         </div>
-      </SettingsCard>
-
-      <SettingsCard
-        title="Auguri di compleanno"
-        description="Email automatica al cliente nel giorno del compleanno."
-      >
-        <SwitchRow
-          label="Attiva auguri"
-          description="Inviata al mattino del giorno del compleanno se presente la data sulla scheda cliente."
-          checked={form.birthday_wishes_enabled}
-          onChange={() => setField('birthday_wishes_enabled', !form.birthday_wishes_enabled)}
-        />
-      </SettingsCard>
-
-      <SettingsCard
-        title="Fiche per email"
-        description="Invia automaticamente la fiche al cliente al completamento del servizio."
-      >
-        <SwitchRow
-          label="Invia fiche"
-          description="Solo se il cliente ha un indirizzo email registrato."
-          checked={form.fiche_by_email_enabled}
-          onChange={() => setField('fiche_by_email_enabled', !form.fiche_by_email_enabled)}
-        />
       </SettingsCard>
 
       {error && <p className="px-1 text-xs text-danger-strong">{error}</p>}

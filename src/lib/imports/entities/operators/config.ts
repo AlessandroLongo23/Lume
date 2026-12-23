@@ -110,8 +110,8 @@ export const operatorsConfig: EntityImportConfig<OperatorRow> = {
   llmDomainHint: 'salon staff (operators / hairdressers / barbers / employees)',
   transformRow,
   dedupKeys: [
-    { rowField: 'email', column: 'email', normalize: 'lower' },
-    { rowField: 'phoneNumber', column: 'phoneNumber' },
+    { rowField: 'email', column: 'email' },
+    { rowField: 'phoneNumber', column: 'phoneNumber', digitsOnly: true },
   ],
   buildInsertPayload: (row, { salonId }) => ({
     salon_id: salonId,

@@ -144,8 +144,7 @@ export function ProfiloPanel() {
                 id={id}
                 prefixCode={prefix}
                 phoneNumber={phone}
-                onPrefixChange={setPrefix}
-                onPhoneChange={setPhone}
+                onChange={(nextPrefix, number) => { setPrefix(nextPrefix); setPhone(number); }}
               />
             )}
           </Field>

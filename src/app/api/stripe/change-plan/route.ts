@@ -19,13 +19,15 @@ import {
 /**
  * Changes the tier and/or interval of an active subscription.
  *
- * - Moving to a more expensive price (higher tier, or monthly to yearly) is
- *   charged now: Stripe invoices the difference for the rest of the current
- *   period (proration_behavior 'always_invoice'). If the card fails, nothing
- *   changes.
+ * - Moving to a higher tier is charged now: Stripe invoices the difference for
+ *   the rest of the current period (proration_behavior 'always_invoice'). If
+ *   the card fails, nothing changes.
+ * - Moving from monthly to yearly is charged now too: Stripe restarts the
+ *   billing cycle today and bills the whole year, less the days already paid.
  * - Moving to a cheaper tier takes effect at the next renewal, with no credit
  *   for the current period (proration_behavior 'none').
  * - Yearly to monthly is not offered: Stripe would restart the billing cycle.
+ * - During a free month (a referral credit) nothing is charged until it ends.
  * - A tier below the salon's active operator count is refused.
  *
  * Body: { tier, interval, preview?: boolean }. With preview it returns what
@@ -84,16 +86,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'È già il tuo piano.' }, { status: 400 });
     }
 
-    // Per day, the new price costs more than the current one: charge the difference now.
-    const perDay = (cents: number, iv: BillingInterval) => cents / (iv === 'yearly' ? 365 : 30);
-    const isUpgrade = perDay(priceCents(tier, interval), interval) > perDay(item.price.unit_amount ?? 0, currentInterval);
-    const prorationBehavior: Stripe.SubscriptionUpdateParams.ProrationBehavior = isUpgrade ? 'always_invoice' : 'none';
+    // On the same interval, a higher price charges the difference now. A new
+    // interval always bills now: the year costs less per day than the month, so
+    // comparing the two prices would call it a downgrade.
+    const intervalChanges = interval !== currentInterval;
+    const chargedNow = subscription.status !== 'trialing'
+      && (intervalChanges || priceCents(tier, interval) > (item.price.unit_amount ?? 0));
+    const prorationBehavior: Stripe.SubscriptionUpdateParams.ProrationBehavior = chargedNow ? 'always_invoice' : 'none';
     const items = [{ id: item.id, price: newPriceId, quantity: 1 }];
     const periodEnd = item.current_period_end ? new Date(item.current_period_end * 1000).toISOString() : null;
 
     if (preview) {
       let dueTodayCents = 0;
-      if (isUpgrade) {
+      if (chargedNow) {
         const invoice = await stripe.invoices.createPreview({
           customer: salon.stripe_customer_id,
           subscription: subscription.id,
@@ -102,12 +107,12 @@ export async function POST(request: NextRequest) {
         dueTodayCents = invoice.amount_due;
       }
       return NextResponse.json({
-        isUpgrade,
+        chargedNow,
+        // The cycle restarts today; otherwise the renewal date stays.
+        restartsToday: chargedNow && intervalChanges,
         dueTodayCents,
         newPriceCents: priceCents(tier, interval),
-        // An interval change restarts the cycle today; otherwise the renewal date stays.
-        effectiveFrom: isUpgrade ? 'now' : periodEnd,
-        nextRenewal: interval !== currentInterval ? null : periodEnd,
+        renewal: periodEnd,
       });
     }
 
@@ -115,12 +120,13 @@ export async function POST(request: NextRequest) {
       items,
       proration_behavior: prorationBehavior,
       // A failed charge leaves the subscription as it was.
-      payment_behavior: isUpgrade ? 'error_if_incomplete' : 'allow_incomplete',
+      payment_behavior: chargedNow ? 'error_if_incomplete' : 'allow_incomplete',
       metadata: { ...subscription.metadata, salon_id: salon.id },
     });
 
     const newPeriodEnd = updated.items.data[0]?.current_period_end;
-    await admin
+    // The webhook writes the same values, so a failure here heals by itself.
+    const { error: salonError } = await admin
       .from('salons')
       .update({
         subscription_tier: tier,
@@ -128,6 +134,7 @@ export async function POST(request: NextRequest) {
         subscription_ends_at: newPeriodEnd ? new Date(newPeriodEnd * 1000).toISOString() : null,
       })
       .eq('id', salon.id);
+    if (salonError) console.error('Change plan: salon update failed:', salonError);
 
     await logActivity({
       salonId: salon.id,
@@ -138,7 +145,7 @@ export async function POST(request: NextRequest) {
       summary: `ha cambiato piano: ${currentTier ? TIERS[currentTier].name : 'precedente'} → ${TIERS[tier].name} ${interval === 'yearly' ? 'annuale' : 'mensile'}`,
     });
 
-    return NextResponse.json({ ok: true, tier, interval, charged: isUpgrade });
+    return NextResponse.json({ ok: true, tier, interval, charged: chargedNow });
   } catch (error) {
     const stripeError = error as { type?: string; code?: string; message?: string };
     if (stripeError?.type === 'StripeCardError' || stripeError?.code === 'card_declined') {

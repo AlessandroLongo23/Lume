@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Archive } from 'lucide-react';
 import { DeleteModal } from '@/lib/components/shared/ui/modals/DeleteModal';
 import { useProductCategoriesStore } from '@/lib/stores/product_categories';
+import { useProductsStore } from '@/lib/stores/products';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
 import type { ProductCategory } from '@/lib/types/ProductCategory';
 
@@ -16,6 +17,8 @@ interface DeleteCategorieModalProps {
 export function DeleteCategorieModal({ isOpen, onClose, category }: DeleteCategorieModalProps) {
   const deleteCategory = useProductCategoriesStore((s) => s.deleteProductCategory);
   const archiveCategory = useProductCategoriesStore((s) => s.archiveProductCategory);
+  const fetchCategories = useProductCategoriesStore((s) => s.fetchProductCategories);
+  const fetchProducts = useProductsStore((s) => s.fetchProducts);
   const [busy, setBusy] = useState(false);
   const isArchived = category?.isArchived ?? false;
 
@@ -24,6 +27,7 @@ export function DeleteCategorieModal({ isOpen, onClose, category }: DeleteCatego
     setBusy(true);
     try {
       await deleteCategory(category.id);
+      await Promise.all([fetchCategories(), fetchProducts()]);
       messagePopup.getState().success('Categoria eliminata.');
       onClose();
     } catch (err) {
@@ -57,15 +61,15 @@ export function DeleteCategorieModal({ isOpen, onClose, category }: DeleteCatego
       confirmPhrase={category?.name ?? ''}
       warning={
         <>
-          <strong>Attenzione:</strong> eliminando la categoria <strong>{category?.name}</strong> verranno cancellati
-          permanentemente la categoria e <strong>tutte le righe ordine/fiche collegate</strong>. Questa operazione{' '}
-          <strong>non potrà essere annullata</strong>.
+          <strong>Attenzione:</strong> eliminando la categoria <strong>{category?.name}</strong> verranno eliminati anche{' '}
+          <strong>tutti i suoi prodotti</strong>, che spariranno dal magazzino e dagli ordini ai fornitori. Questa
+          operazione <strong>non potrà essere annullata</strong>. Le vendite già registrate nelle fiche restano.
         </>
       }
       tip={!isArchived && (
         <>
-          <strong>Consiglio:</strong> usa <strong>Archivia</strong> per nascondere la categoria mantenendo intatto lo
-          storico dati. Archiviando, anche i prodotti collegati verranno archiviati.
+          <strong>Consiglio:</strong> usa <strong>Archivia</strong> per nascondere la categoria e i suoi prodotti senza
+          toccare gli ordini.
         </>
       )}
       alternative={isArchived ? undefined : { label: 'Archivia', icon: Archive, onClick: handleArchive }}

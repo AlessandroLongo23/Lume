@@ -1,18 +1,28 @@
 import 'server-only';
 import { loadParsedFile } from '../core/loadParsedFile';
-import { classifyFileOrSheet, type ClassifierEntity } from '../core/classifier';
-import { runProcessImport } from '../core/runProcess';
+import { classifyFileOrSheet, type ClassificationResult } from '../core/classifier';
+import { forwardToConcierge } from '../core/concierge';
+import {
+  claimJob,
+  holdsOnboarding,
+  updateClaimedJob,
+  updateClaimedOnboarding,
+  type ActiveJobStatus,
+  type JobRun,
+} from '../core/importRun';
+import { MAX_READ_ATTEMPTS, runProcessImport } from '../core/runProcess';
 import { runCommitImport } from '../core/runCommit';
 import { isEntitySupported } from '../entities/registry';
+import { prepareUploads } from './prepareUploads';
 import { COMMIT_WAVES } from './types';
-import type { ImportEntity, ColumnMapping } from '../entities/types';
-import type { ImportJobMappingPayload } from '@/lib/types/ImportJob';
+import type { ImportEntity } from '../entities/types';
 import type { OnboardingSummary } from '@/lib/types/OnboardingImport';
-import { createAdminClient } from '@/lib/supabase/admin';
+import type { TablesUpdate } from '@/lib/supabase/types';
+import { createAdminClient, type AdminClient } from '@/lib/supabase/admin';
 
 const CLASSIFIER_SAMPLE_SIZE = 10;
-
-type SupabaseAdmin = ReturnType<typeof createAdminClient>;
+const CLASSIFY_CONCURRENCY = 4;
+const PROCESS_CONCURRENCY = 2;
 
 interface ChildRow {
   id: string;
@@ -22,48 +32,54 @@ interface ChildRow {
   entity: string | null;
   status: string;
   auto_commit_eligible: boolean;
-  mapping_json: ImportJobMappingPayload | null;
   processed_rows: number;
 }
 
-const CLASSIFY_CONCURRENCY = 4;
-const PROCESS_CONCURRENCY = 2;
-
 /**
- * Synchronous in-process orchestrator for the onboarding bulk-import flow.
- * Mirrors the existing manual-import pattern (`runProcessImport` /
- * `runCommitImport`) so onboarding works without an Inngest worker. Runs
- * inside `after()` from the API route — the browser is redirected to the
- * progress screen immediately and watches the parent row via Realtime.
+ * In-process orchestrator for the onboarding bulk-import flow. Runs inside
+ * `after()` from the API route: the browser is redirected to the progress
+ * screen immediately and watches the parent row.
  *
- * Phase A — classify every child in parallel
- * Phase B — for every supported child, run runProcessImport (parse + map)
- * Phase C — wave-by-wave commit using runCommitImport
+ * Phase 0: take the uploaded files in (missing ones fail, workbooks are split)
+ * Phase A: classify every child
+ * Phase B: for every supported child, run runProcessImport (parse + map)
+ * Phase C: wave-by-wave commit using runCommitImport
  *
- * Idempotent: skips children already past the relevant stage so it's safe
- * to call again on a partial run.
+ * The caller claims the onboarding with `claimOnboarding` and passes the
+ * `startedAt` it got. Each phase picks up only the children that still need it,
+ * including those a killed run left in 'parsing' or 'committing', so a new run
+ * continues where the last one stopped. Before every file the run checks that it
+ * still holds the onboarding: after a cancel it stops there, and the parent
+ * keeps the status the cancel gave it.
  */
-export async function runOnboarding(onboardingId: string, salonId: string): Promise<void> {
+export async function runOnboarding(onboardingId: string, salonId: string, startedAt: string): Promise<void> {
   const supabase = createAdminClient();
   const log = (msg: string, meta?: Record<string, unknown>) =>
     console.log(`[runOnboarding ${onboardingId.slice(0, 8)}] ${msg}`, meta ?? '');
+  const isHeld = () => holdsOnboarding(supabase, onboardingId, startedAt);
+  const report = (patch: TablesUpdate<'onboarding_imports'>) =>
+    updateClaimedOnboarding(supabase, onboardingId, startedAt, patch);
+
+  /** Claims one file and works on it. An error leaves the file pending and does not stop the others. */
+  async function withClaim(child: ChildRow, to: ActiveJobStatus, work: (run: JobRun) => Promise<void>): Promise<void> {
+    try {
+      if (!(await isHeld())) return;
+      const from = [to === 'parsing' ? 'queued' : 'awaiting_review'];
+      const run = await claimJob(supabase, child.id, { from, to, startedAt });
+      if (run) await work(run);
+    } catch (err) {
+      log('file skipped', { jobId: child.id.slice(0, 8), err: String(err) });
+    }
+  }
 
   try {
     log('start');
-    await markParent(supabase, onboardingId, {
-      status: 'classifying',
-      started_at: new Date().toISOString(),
-    });
+    await prepareUploads(supabase, onboardingId);
 
     // ── Phase A: classify ──────────────────────────────────────────────────
-    const { data: rawChildren } = await supabase
-      .from('import_jobs')
-      .select('id, storage_path, source_filename, source_sheet_name, entity, status, auto_commit_eligible, mapping_json, processed_rows')
-      .eq('onboarding_id', onboardingId);
-    const children = (rawChildren ?? []) as ChildRow[];
-
+    let children = await fetchChildren(supabase, onboardingId);
     if (children.length === 0) {
-      await markParent(supabase, onboardingId, { status: 'failed', failure_reason: 'Nessun file da classificare.' });
+      await report({ status: 'failed', failure_reason: 'Nessun file da classificare.' });
       return;
     }
 
@@ -77,206 +93,207 @@ export async function runOnboarding(onboardingId: string, salonId: string): Prom
       siblingsByFile.set(c.source_filename, list);
     }
 
-    let classifiedCount = 0;
-    await runConcurrent(children, CLASSIFY_CONCURRENCY, async (child) => {
-      // Skip already-classified children (resumable).
-      if (child.entity || child.status === 'needs_concierge' || child.status === 'failed') {
-        classifiedCount++;
-        return;
-      }
-      try {
-        // `loadParsedFile` handles every supported source type uniformly:
-        // CSV/XLSX parsed inline, PDFs extracted via Claude. The PDF
-        // extraction caches its result alongside the source, so the later
-        // entity-aware processing pass reuses it without a second LLM call.
-        const parsed = await loadParsedFile(supabase, {
-          storage_path: child.storage_path,
-          source_filename: child.source_filename,
-          source_sheet_name: child.source_sheet_name,
-        });
-        const siblings = (siblingsByFile.get(child.source_filename) ?? []).filter(
-          (s) => s !== child.source_sheet_name,
-        );
-        const result = await classifyFileOrSheet({
-          filename: child.source_filename,
-          sheetName: child.source_sheet_name,
-          siblingSheets: siblings,
-          headers: parsed.headers,
-          sampleRows: parsed.rows.slice(0, CLASSIFIER_SAMPLE_SIZE),
-        });
-        await applyClassification(supabase, child.id, result);
+    const toClassify = children.filter((c) => !c.entity && (c.status === 'queued' || c.status === 'parsing'));
+    let classifiedCount = children.length - toClassify.length;
+    if (toClassify.length > 0) {
+      const held = await report({
+        status: 'classifying',
+        file_count: children.length,
+        classified_count: classifiedCount,
+      });
+      if (!held) return log('stopped before classifying');
+    }
+
+    await runConcurrent(toClassify, CLASSIFY_CONCURRENCY, (child) =>
+      withClaim(child, 'parsing', async (run) => {
+        const siblings = (siblingsByFile.get(child.source_filename) ?? []).filter((s) => s !== child.source_sheet_name);
+        const result = await classifyChild(supabase, child, siblings, run);
+        await applyClassification(supabase, child.id, run, result);
         log('classified', { jobId: child.id.slice(0, 8), entity: result.entity, confidence: result.confidence });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        log('classify failed', { jobId: child.id.slice(0, 8), err: msg });
-        await applyClassification(supabase, child.id, {
-          entity: 'unknown',
-          confidence: 0,
-          reason: `Classificazione fallita: ${msg.slice(0, 120)}`,
-        });
-      } finally {
         classifiedCount++;
-        await supabase
-          .from('onboarding_imports')
-          .update({ classified_count: classifiedCount })
-          .eq('id', onboardingId);
-      }
-    });
+        await report({ classified_count: classifiedCount });
+      }),
+    );
 
     // ── Phase B: process (parse + map) ─────────────────────────────────────
-    await markParent(supabase, onboardingId, { status: 'mapping' });
+    // Re-read children: entity is filled in by classification.
+    children = await fetchChildren(supabase, onboardingId);
+    const toProcess = children.filter((c) => isSupported(c) && (c.status === 'queued' || c.status === 'parsing'));
+    if (toProcess.length > 0 && !(await report({ status: 'mapping' }))) return log('stopped before mapping');
 
-    // Re-read children — entity is filled in by classification.
-    const { data: rawAfterClassify } = await supabase
-      .from('import_jobs')
-      .select('id, storage_path, source_filename, source_sheet_name, entity, status, auto_commit_eligible, mapping_json, processed_rows')
-      .eq('onboarding_id', onboardingId);
-    const supportedChildren = ((rawAfterClassify ?? []) as ChildRow[]).filter(
-      (c) => c.entity && isEntitySupported(c.entity) && (c.status === 'queued' || c.status === 'parsing'),
+    await runConcurrent(toProcess, PROCESS_CONCURRENCY, (child) =>
+      withClaim(child, 'parsing', (run) => runProcessImport(child.id, run)),
     );
-
-    if (supportedChildren.length === 0) {
-      // Every file got concierge'd — nothing to commit. Surface as
-      // partial_failure so the UI can show the "we'll handle it manually" message.
-      await markParent(supabase, onboardingId, {
-        status: 'partial_failure',
-        completed_at: new Date().toISOString(),
-        failure_reason:
-          "Nessun file riconosciuto automaticamente — il team Lume completerà l'import.",
-        summary_json: { unclassifiedFiles: children.length },
-      });
-      return;
-    }
-
-    await runConcurrent(supportedChildren, PROCESS_CONCURRENCY, async (child) => {
-      try {
-        await runProcessImport(child.id);
-      } catch (err) {
-        log('processImport threw', { jobId: child.id.slice(0, 8), err: String(err) });
-      }
-    });
 
     // ── Phase C: commit in waves ───────────────────────────────────────────
-    const { data: rawAfterProcess } = await supabase
-      .from('import_jobs')
-      .select('id, storage_path, source_filename, source_sheet_name, entity, status, auto_commit_eligible, mapping_json, processed_rows')
-      .eq('onboarding_id', onboardingId);
-    const processedChildren = (rawAfterProcess ?? []) as ChildRow[];
+    children = await fetchChildren(supabase, onboardingId);
+    const toCommit = children.filter((c) => isSupported(c) && isCommitPending(c));
+    if (toCommit.length > 0 && !(await report({ status: 'committing' }))) return log('stopped before committing');
 
-    const eligible = processedChildren.filter(
-      (c) =>
-        c.entity &&
-        isEntitySupported(c.entity) &&
-        c.status === 'awaiting_review' &&
-        c.auto_commit_eligible,
-    );
+    for (const waveEntities of COMMIT_WAVES) {
+      // Different entities write to different tables and can run in parallel.
+      // Files of the same entity go one after the other: each must see the rows
+      // of the previous one to skip its duplicates.
+      const groups = waveEntities
+        .map((entity) => toCommit.filter((c) => c.entity === entity))
+        .filter((group) => group.length > 0);
+      if (groups.length === 0) continue;
 
-    if (eligible.length === 0) {
-      // Nothing auto-committable — leave parent in 'reviewing' state.
-      // The deferred-review banner will prompt the user to confirm each file.
-      await markParent(supabase, onboardingId, { status: 'reviewing' });
-      return;
-    }
-
-    await markParent(supabase, onboardingId, { status: 'committing' });
-
-    let totalCommitted = 0;
-    const summary: OnboardingSummary = {};
-
-    for (let waveIndex = 0; waveIndex < COMMIT_WAVES.length; waveIndex++) {
-      const waveEntities = COMMIT_WAVES[waveIndex];
-      const inWave = eligible.filter((c) => waveEntities.includes(c.entity as ImportEntity));
-      if (inWave.length === 0) continue;
-
-      // Within a wave the children's target tables are disjoint, so we can
-      // commit them in parallel safely. Use the same low concurrency as
-      // process to avoid hammering Postgres.
-      await runConcurrent(inWave, PROCESS_CONCURRENCY, async (child) => {
-        const mappings: ColumnMapping[] = child.mapping_json?.mappings ?? [];
-        try {
-          await runCommitImport(child.id, mappings);
-        } catch (err) {
-          log('commitImport threw', { jobId: child.id.slice(0, 8), err: String(err) });
+      await runConcurrent(groups, PROCESS_CONCURRENCY, async (group) => {
+        for (const child of group) {
+          await withClaim(child, 'committing', (run) => runCommitImport(child.id, run));
         }
       });
 
-      // Tally what landed in this wave
-      const { data: tallies } = await supabase
-        .from('import_jobs')
-        .select('id, entity, processed_rows')
-        .in('id', inWave.map((c) => c.id));
-      for (const t of (tallies ?? []) as Array<{ id: string; entity: ImportEntity; processed_rows: number }>) {
-        summary[t.entity] = (summary[t.entity] ?? 0) + (t.processed_rows ?? 0);
-        totalCommitted += t.processed_rows ?? 0;
-      }
-      await supabase
-        .from('onboarding_imports')
-        .update({ committed_count: totalCommitted, summary_json: summary })
-        .eq('id', onboardingId);
+      // Counted from every file, so a resumed import keeps what earlier runs added.
+      const { summary, total } = tally(await fetchChildren(supabase, onboardingId));
+      if (!(await report({ committed_count: total, summary_json: summary }))) return log('stopped while committing');
     }
 
-    const conciergeChildren = processedChildren.filter((c) => c.status === 'needs_concierge');
-    summary.unclassifiedFiles = conciergeChildren.length;
+    // ── Outcome ────────────────────────────────────────────────────────────
+    children = await fetchChildren(supabase, onboardingId);
+    const count = (...statuses: string[]) => children.filter((c) => statuses.includes(c.status)).length;
 
-    const stillWaiting = processedChildren.filter(
-      (c) => c.status === 'awaiting_review' && !c.auto_commit_eligible,
-    );
-    const finalStatus =
-      stillWaiting.length === 0 && conciergeChildren.length === 0 ? 'completed' : 'partial_failure';
+    if (count('queued', 'parsing') > 0 || children.some(isCommitPending)) {
+      // A file failed to start, or a commit from the review page holds it. Give
+      // up the claim: the next resume picks up from here.
+      await report({ started_at: null });
+      return log('files still pending');
+    }
+
+    const { summary, total } = tally(children);
+    const imported = count('completed', 'partial_failure');
+    const waiting = count('awaiting_review');
+    const concierge = count('needs_concierge');
+    const failed = count('failed');
+    const outcome: TablesUpdate<'onboarding_imports'> = {
+      committed_count: total,
+      summary_json: { ...summary, unclassifiedFiles: concierge },
+    };
+
+    if (waiting > 0 && imported === 0) {
+      // Nothing auto-committable: the deferred-review banner prompts the user to
+      // confirm each file. The claim is given up so a later visit can close it.
+      await report({ ...outcome, status: 'reviewing', started_at: null });
+      return log('done', { status: 'reviewing' });
+    }
 
     const completedAt = new Date().toISOString();
-    await supabase
-      .from('onboarding_imports')
-      .update({
-        status: finalStatus,
-        committed_count: totalCommitted,
-        summary_json: summary,
+    if (imported === 0 && concierge === 0) {
+      // Either every file failed, or the user cancelled them one by one.
+      const status = failed > 0 ? 'failed' : 'skipped';
+      await report({
+        status,
+        ...(failed > 0 ? { failure_reason: 'Non sono riuscito a importare nessuno dei file.' } : {}),
         completed_at: completedAt,
-      })
-      .eq('id', onboardingId);
+      });
+      return log('done', { status });
+    }
 
-    await supabase
-      .from('salons')
-      .update({ onboarded_at: completedAt })
-      .eq('id', salonId)
-      .is('onboarded_at', null);
+    const status = waiting + concierge + failed === 0 ? 'completed' : 'partial_failure';
+    const held = await report({
+      ...outcome,
+      status,
+      completed_at: completedAt,
+      ...(imported === 0
+        ? { failure_reason: "Nessun file riconosciuto automaticamente: il team Lume completerà l'importazione." }
+        : {}),
+    });
+    if (!held) return log('stopped at the end');
 
-    log('done', { status: finalStatus, totalCommitted, summary });
+    if (imported > 0) {
+      await supabase.from('salons').update({ onboarded_at: completedAt }).eq('id', salonId).is('onboarded_at', null);
+    }
+    log('done', { status, total, summary });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`[runOnboarding ${onboardingId.slice(0, 8)}] FAILED:`, msg);
-    await markParent(supabase, onboardingId, {
-      status: 'failed',
-      failure_reason: msg,
-      completed_at: new Date().toISOString(),
-    }).catch(() => {});
+    await report({ status: 'failed', failure_reason: msg, completed_at: new Date().toISOString() });
   }
 }
 
-async function applyClassification(
-  supabase: SupabaseAdmin,
-  jobId: string,
-  result: { entity: ClassifierEntity; confidence: number; reason: string },
-): Promise<void> {
-  const supported = result.entity !== 'unknown' && isEntitySupported(result.entity);
-  const status = supported ? 'queued' : 'needs_concierge';
-  const patch: Record<string, unknown> = {
-    status,
-    mapping_json: { classification: result },
-  };
-  if (supported) patch.entity = result.entity;
-  if (!supported) patch.failure_reason = result.reason;
-  const { error } = await supabase.from('import_jobs').update(patch).eq('id', jobId);
-  if (error) console.error('[runOnboarding] applyClassification update error:', error.message);
+async function fetchChildren(supabase: AdminClient, onboardingId: string): Promise<ChildRow[]> {
+  const { data, error } = await supabase
+    .from('import_jobs')
+    .select('id, storage_path, source_filename, source_sheet_name, entity, status, auto_commit_eligible, processed_rows')
+    .eq('onboarding_id', onboardingId)
+    .order('id');
+  if (error) throw new Error(`Lettura dei file dell'importazione non riuscita: ${error.message}`);
+  return data;
 }
 
-async function markParent(
-  supabase: SupabaseAdmin,
-  onboardingId: string,
-  patch: Record<string, unknown>,
+function isSupported(child: ChildRow): boolean {
+  return child.entity !== null && isEntitySupported(child.entity);
+}
+
+/** Files the commit phase still has to finish. The other files in review wait for the user. */
+function isCommitPending(child: ChildRow): boolean {
+  return child.status === 'committing' || (child.status === 'awaiting_review' && child.auto_commit_eligible);
+}
+
+function tally(children: ChildRow[]): { summary: OnboardingSummary; total: number } {
+  const summary: OnboardingSummary = {};
+  let total = 0;
+  for (const c of children) {
+    if (!c.entity || c.processed_rows === 0) continue;
+    const entity = c.entity as ImportEntity;
+    summary[entity] = (summary[entity] ?? 0) + c.processed_rows;
+    total += c.processed_rows;
+  }
+  return { summary, total };
+}
+
+/**
+ * Never throws. `loadParsedFile` handles every supported source type uniformly:
+ * CSV/XLSX parsed inline, PDFs extracted via Claude. The PDF extraction caches
+ * its result alongside the source, so the later entity-aware processing pass
+ * reuses it without a second LLM call.
+ */
+async function classifyChild(
+  supabase: AdminClient,
+  child: ChildRow,
+  siblings: string[],
+  run: JobRun,
+): Promise<ClassificationResult> {
+  if (run.attempt > MAX_READ_ATTEMPTS) {
+    return { entity: 'unknown', confidence: 0, reason: 'Il file è troppo pesante per la lettura automatica.' };
+  }
+  try {
+    const parsed = await loadParsedFile(supabase, child);
+    return await classifyFileOrSheet({
+      filename: child.source_filename,
+      sheetName: child.source_sheet_name,
+      siblingSheets: siblings,
+      headers: parsed.headers,
+      sampleRows: parsed.rows.slice(0, CLASSIFIER_SAMPLE_SIZE),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { entity: 'unknown', confidence: 0, reason: `Classificazione fallita: ${msg.slice(0, 120)}` };
+  }
+}
+
+/** Queues a recognised file for processing, or hands it to the team and notifies them. */
+async function applyClassification(
+  supabase: AdminClient,
+  jobId: string,
+  run: JobRun,
+  result: ClassificationResult,
 ): Promise<void> {
-  const { error } = await supabase.from('onboarding_imports').update(patch).eq('id', onboardingId);
-  if (error) console.error('[runOnboarding] markParent error:', error.message);
+  if (result.entity !== 'unknown' && isEntitySupported(result.entity)) {
+    await updateClaimedJob(supabase, jobId, run, {
+      status: 'queued',
+      entity: result.entity,
+      mapping_json: { classification: result },
+    });
+    return;
+  }
+  const handedOff = await updateClaimedJob(supabase, jobId, run, {
+    status: 'needs_concierge',
+    mapping_json: { classification: result },
+    failure_reason: result.reason,
+  });
+  if (handedOff) await forwardToConcierge(supabase, jobId);
 }
 
 /**

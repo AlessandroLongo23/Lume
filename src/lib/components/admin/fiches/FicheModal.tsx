@@ -3,10 +3,11 @@
 import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { Search, Scissors, User, Clock, Euro, Trash2, FileText, Calendar, Check, Package, Pencil, ReceiptText, ArrowLeft, ArrowRight, Gift, FlaskConical, Sparkles, RotateCcw, History } from 'lucide-react';
-import { format, addMinutes } from 'date-fns';
+import { format, addMinutes, isSameDay } from 'date-fns';
 import { it } from 'date-fns/locale';
 import { useFichesStore } from '@/lib/stores/fiches';
 import { useFichePaymentsStore } from '@/lib/stores/fiche_payments';
+import { saveFiche, closeFiche, deleteFiche, type FicheHeaderPatch, type SavedFiche } from '@/lib/stores/ficheMutations';
 import { useClientsStore } from '@/lib/stores/clients';
 import { useOperatorsStore } from '@/lib/stores/operators';
 import { useServicesStore } from '@/lib/stores/services';
@@ -53,11 +54,13 @@ import {
   type PaymentView,
   type Split,
 } from '@/lib/components/admin/fiches/FichePaymentPanel';
-import { CouponSuggestionsPanel, type SelectedCoupon } from '@/lib/components/admin/fiches/CouponSuggestionsPanel';
+import { CouponSuggestionsPanel } from '@/lib/components/admin/fiches/CouponSuggestionsPanel';
 import { AbbonamentoCell } from '@/lib/components/admin/fiches/AbbonamentoCell';
 import { FicheHistoryTab } from '@/lib/components/admin/fiches/FicheHistoryTab';
 import { ConfirmEditClosedFicheDialog } from '@/lib/components/admin/fiches/ConfirmEditClosedFicheDialog';
 import { formatCurrency } from '@/lib/utils/format';
+import { amountDue, sumLines, toCents } from '@/lib/utils/fiche-total';
+import { couponMatchesFiche, decorateLines, resolveCoupons } from '@/lib/utils/coupon-eligibility';
 import { ToggleButton } from '@/lib/components/shared/ui/ToggleButton';
 import { emitTourEvent } from '@/lib/tutorials/tourEvents';
 import { supabase } from '@/lib/supabase/client';
@@ -68,10 +71,12 @@ import type { Operator } from '@/lib/types/Operator';
 import type { Service } from '@/lib/types/Service';
 import type { Product } from '@/lib/types/Product';
 import type { FicheProduct } from '@/lib/types/FicheProduct';
+import type { FicheService } from '@/lib/types/FicheService';
 import type { FicheServiceDraft, FicheProductDraft } from '@/lib/types/FicheDraft';
 import { isRangeWithinHours, effectiveScheduleFor, type DaySchedule } from '@/lib/utils/operating-hours';
 import { useSalonSettingsStore } from '@/lib/stores/salonSettings';
 import { useWorkspaceStore } from '@/lib/stores/workspace';
+import { useLastTreatment } from '@/lib/hooks/useLastTreatment';
 
 interface FicheModalProps {
   mode: 'add' | 'edit';
@@ -94,6 +99,59 @@ function toDatetimeLocal(date: Date | null | undefined): string {
   const d = new Date(date);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Saved lines as the form edits them, in chronological order. */
+function toServiceDrafts(lines: FicheService[]): FicheServiceDraft[] {
+  return lines
+    .map((fs) => ({
+      id: fs.id,
+      service_id: fs.service_id,
+      name: fs.name || 'Servizio',
+      operator_id: fs.operator_id ?? '',
+      // Keep each service's real position. Without this the modal would
+      // re-derive times by stacking durations from fiche.datetime, hiding
+      // calendar moves/gaps and overwriting them on save.
+      start_time: new Date(fs.start_time),
+      duration: fs.duration,
+      list_price: fs.list_price,
+      final_price: fs.final_price,
+      abbonamento_id: fs.abbonamento_id,
+    }))
+    .sort((a, b) => a.start_time.getTime() - b.start_time.getTime());
+}
+
+function toProductDrafts(lines: FicheProduct[]): FicheProductDraft[] {
+  return lines.map((fp) => ({
+    id: fp.id,
+    product_id: fp.product_id,
+    name: fp.name,
+    quantity: fp.quantity,
+    list_price: fp.list_price,
+    final_price: fp.final_price,
+  }));
+}
+
+function sameServiceLine(a: FicheServiceDraft, b: FicheServiceDraft): boolean {
+  return (
+    a.name === b.name &&
+    a.operator_id === b.operator_id &&
+    a.start_time.getTime() === b.start_time.getTime() &&
+    a.duration === b.duration &&
+    toCents(a.final_price) === toCents(b.final_price) &&
+    (a.abbonamento_id ?? null) === (b.abbonamento_id ?? null)
+  );
+}
+
+function sameProductLine(a: FicheProductDraft, b: FicheProductDraft): boolean {
+  return a.quantity === b.quantity && toCents(a.final_price) === toCents(b.final_price);
+}
+
+/** The fiche as last read from the database: what the form is compared with. */
+interface LoadedFiche {
+  fiche: Fiche;
+  services: FicheServiceDraft[];
+  products: FicheProductDraft[];
 }
 
 const TABLE_COLS = '1fr 1.5fr 6rem 3.75rem 3.75rem 6rem 1.75rem 3.5rem 2rem';
@@ -260,10 +318,14 @@ function GiftToggle({ active, disabled, onClick }: { active: boolean; disabled?:
   );
 }
 
-/** Count how many *other* draft rows (excluding the row at `ignoreIndex`) are currently assigning each abbonamento. */
+/**
+ * Sessions the rows other than `ignoreIndex` take from each abbonamento, on top
+ * of the ones already saved on this fiche: those are counted as used already.
+ */
 function abbonamentoDraftCounts(
   drafts: FicheServiceDraft[],
   ignoreIndex: number,
+  saved: FicheService[],
 ): Record<string, number> {
   const counts: Record<string, number> = {};
   drafts.forEach((d, i) => {
@@ -271,23 +333,24 @@ function abbonamentoDraftCounts(
     if (!d.abbonamento_id) return;
     counts[d.abbonamento_id] = (counts[d.abbonamento_id] ?? 0) + 1;
   });
+  for (const line of saved) {
+    if (line.abbonamento_id) counts[line.abbonamento_id] = (counts[line.abbonamento_id] ?? 0) - 1;
+  }
   return counts;
 }
 
 export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, clientId: clientIdProp, initialView }: FicheModalProps) {
-  const addFiche = useFichesStore((s) => s.addFiche);
   const updateFiche = useFichesStore((s) => s.updateFiche);
-  const deleteFiche = useFichesStore((s) => s.deleteFiche);
-  const closeFiche = useFichesStore((s) => s.closeFiche);
-  const applyCoupon = useCouponsStore((s) => s.applyCoupon);
   const clients = useClientsStore((s) => s.clients);
   const operators = useOperatorsStore((s) => s.operators);
   const services = useServicesStore((s) => s.services);
   const serviceCategories = useServiceCategoriesStore((s) => s.service_categories);
-  const { addFicheService, updateFicheService, deleteFicheService } = useFicheServicesStore();
+  const allFicheServices = useFicheServicesStore((s) => s.fiche_services);
   const products = useProductsStore((s) => s.products);
   const productCategories = useProductCategoriesStore((s) => s.product_categories);
-  const { addFicheProduct, updateFicheProduct, deleteFicheProduct } = useFicheProductsStore();
+  const allFicheProducts = useFicheProductsStore((s) => s.fiche_products);
+  const allCoupons = useCouponsStore((s) => s.coupons);
+  const allRedemptions = useCouponsStore((s) => s.redemptions);
   const salonName = useSubscriptionStore((s) => s.salonName) || 'Il tuo salone';
   const salonHours = useSalonSettingsStore((s) => s.settings?.operating_hours ?? null);
   const fichePayments = useFichePaymentsStore((s) => s.fiche_payments);
@@ -329,71 +392,45 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
   const [paymentView, setPaymentView] = useState<PaymentView>(FichePaymentMethod.CASH);
   const [cashGiven, setCashGiven] = useState<number | null>(null);
   const [splits, setSplits] = useState<Split[]>(INITIAL_SPLITS.map((s) => ({ ...s })));
-  const [selectedCoupons, setSelectedCoupons] = useState<SelectedCoupon[]>([]);
+  const [selectedCouponIds, setSelectedCouponIds] = useState<string[]>([]);
   // Closing a past appointment: which day its revenue counts on in reports.
   const [revenueOn, setRevenueOn] = useState<'appointment' | 'today'>('appointment');
   // Whether the salon issued the fiscal receipt on its own register (no RT integration yet).
   const [receiptIssued, setReceiptIssued] = useState(false);
   const [savingReceipt, setSavingReceipt] = useState(false);
-  // The `fiche` prop is a snapshot; read the receipt flag from the store so a toggle shows at once.
-  const liveReceiptIssued = useFichesStore((s) => s.fiches.find((f) => f.id === fiche?.id)?.receipt_issued) ?? fiche?.receipt_issued ?? null;
+  // The `fiche` prop is a snapshot; the store has what this or another device saved since.
+  const liveFiche = useFichesStore((s) => s.fiches.find((f) => f.id === fiche?.id)) ?? fiche ?? null;
+  const liveReceiptIssued = liveFiche?.receipt_issued ?? null;
 
   const lastValidBaseRef = useRef<Date | null>(null);
+  const loadedRef = useRef<LoadedFiche | null>(null);
+
+  /** Fills the form from saved rows: when the modal opens, and after a save the
+   *  modal stays open for, so a second try never adds the same lines twice. */
+  function loadForm(source: SavedFiche) {
+    const loaded: LoadedFiche = {
+      fiche: source.fiche,
+      services: toServiceDrafts(source.services),
+      products: toProductDrafts(source.products),
+    };
+    loadedRef.current = loaded;
+    setClientId(loaded.fiche.client_id);
+    setDatetimeStr(toDatetimeLocal(new Date(loaded.fiche.datetime)));
+    setNote(loaded.fiche.note ?? '');
+    setMiscela(loaded.fiche.miscela ?? '');
+    setTecnica(loaded.fiche.tecnica ?? '');
+    setTotalOverride(loaded.fiche.total_override ?? null);
+    setFicheServices(loaded.services);
+    setFicheProducts(loaded.products);
+  }
 
   // Initialise state when the modal opens
   useEffect(() => {
     if (!isOpen) return;
     if (mode === 'edit' && fiche) {
-      setClientId(fiche.client_id);
-      setDatetimeStr(toDatetimeLocal(new Date(fiche.datetime)));
-      setNote(fiche.note ?? '');
-      setMiscela(fiche.miscela ?? '');
-      setTecnica(fiche.tecnica ?? '');
-      setTotalOverride(fiche.total_override ?? null);
-      setFicheServices(
-        fiche
-          .getFicheServices()
-          // Sort chronologically: the store fetches without ORDER BY, and the
-          // modal drops start_time then re-derives display times sequentially
-          // from the array, so an unsorted array would both mis-render the
-          // services and (on Save) clobber the persisted order.
-          .slice()
-          .sort(
-            (a, b) =>
-              new Date(a.start_time).getTime() - new Date(b.start_time).getTime(),
-          )
-          .map((fs) => {
-            const svc = services.find((s) => s.id === fs.service_id);
-            return {
-              id: fs.id,
-              service_id: fs.service_id,
-              name: fs.name || svc?.name || 'Servizio',
-              operator_id: fs.operator_id ?? '',
-              // Keep each service's real position. Without this the modal would
-              // re-derive times by stacking durations from fiche.datetime, hiding
-              // calendar moves/gaps and overwriting them on save.
-              start_time: new Date(fs.start_time),
-              duration: fs.duration,
-              list_price: fs.list_price,
-              final_price: fs.final_price,
-              abbonamento_id: fs.abbonamento_id ?? null,
-            };
-          }),
-      );
-      setFicheProducts(
-        fiche.getFicheProducts().map((fp: FicheProduct) => {
-          const prod = products.find((p) => p.id === fp.product_id);
-          return {
-            id: fp.id,
-            product_id: fp.product_id,
-            name: prod?.name ?? 'Prodotto',
-            quantity: fp.quantity ?? 1,
-            list_price: fp.list_price,
-            final_price: fp.final_price,
-          };
-        }),
-      );
+      loadForm({ fiche, services: fiche.getFicheServices(), products: fiche.getFicheProducts() });
     } else {
+      loadedRef.current = null;
       setClientId(clientIdProp ?? '');
       setDatetimeStr(toDatetimeLocal(datetime));
       setNote('');
@@ -409,12 +446,12 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
     setSvcQuery('');
     setProdQuery('');
     setActiveTab('services');
-    setActiveTopTab(initialView ?? 'edit');
+    setActiveTopTab(fiche?.status === FicheStatus.CANCELLED ? 'edit' : (initialView ?? 'edit'));
     setTreatmentTab('new');
     setPaymentView(FichePaymentMethod.CASH);
     setCashGiven(null);
     setSplits(INITIAL_SPLITS.map((s) => ({ ...s })));
-    setSelectedCoupons([]);
+    setSelectedCouponIds([]);
     setRevenueOn('appointment');
     setReceiptIssued(false);
     setIsSubmitting(false);
@@ -437,6 +474,8 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
   // Hoisted up here (instead of grouped with the other render-time constants
   // below) so the handlers and the Pagamento tab can share them.
   const isCompleted = fiche?.status === FicheStatus.COMPLETED;
+  // A cancelled or declined booking can be read and restored, never cashed.
+  const isCancelled = fiche?.status === FicheStatus.CANCELLED;
 
   const existingPayments = useMemo(() => {
     if (!isCompleted || !fiche?.id) return [];
@@ -452,14 +491,29 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
     () => existingPayments.reduce((acc, p) => acc + p.amount, 0),
     [existingPayments],
   );
-  // For closed fiches the "current total" honours an override but ignores
-  // unsaved totalOverride changes — base it on the fiche.getTotal() so it
-  // stays consistent with the persisted state shown on the receipt.
-  const closedFicheCurrentTotal = useMemo(() => {
-    if (!isCompleted || !fiche) return 0;
-    return fiche.getTotal();
-  }, [isCompleted, fiche]);
-  const paymentDelta = closedFicheCurrentTotal - paidSum;
+  // A closed fiche shows what is saved, not the unsaved edits of the Modifica
+  // tab: its lines, its agreed total and the coupons redeemed at the close.
+  const storedServices = useMemo(
+    () => (fiche ? allFicheServices.filter((fs) => fs.fiche_id === fiche.id) : []),
+    [allFicheServices, fiche],
+  );
+  const storedProducts = useMemo(
+    () => (fiche ? allFicheProducts.filter((fp) => fp.fiche_id === fiche.id) : []),
+    [allFicheProducts, fiche],
+  );
+  const storedRedemptions = useMemo(
+    () => (fiche ? allRedemptions.filter((r) => r.fiche_id === fiche.id) : []),
+    [allRedemptions, fiche],
+  );
+  const storedSubtotal = sumLines(storedServices, storedProducts);
+  const closedFicheCurrentTotal = isCompleted
+    ? amountDue(
+        storedSubtotal,
+        liveFiche?.total_override ?? null,
+        storedRedemptions.reduce((acc, r) => acc + r.amount_applied, 0),
+      )
+    : 0;
+  const paymentDelta = toCents(closedFicheCurrentTotal - paidSum);
   const showPaymentMismatch = isCompleted && Math.abs(paymentDelta) >= 0.01;
 
   // ── Derived values ────────────────────────────────────────────────────────
@@ -489,26 +543,47 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
   );
 
   const totalDuration = useMemo(() => ficheServices.reduce((acc, s) => acc + s.duration, 0), [ficheServices]);
-  const subtotal = useMemo(
+  const subtotal = useMemo(() => sumLines(ficheServices, ficheProducts), [ficheServices, ficheProducts]);
+  const billTotal = totalOverride ?? subtotal;
+
+  // Coupons are kept as ids and priced here from the current lines, client and
+  // balances: what is charged is always what the receipt shows.
+  const couponLines = useMemo(
+    () => decorateLines(ficheServices, ficheProducts, services, products),
+    [ficheServices, ficheProducts, services, products],
+  );
+  const eligibleCoupons = useMemo(
     () =>
-      ficheServices.reduce((acc, s) => acc + s.final_price, 0) +
-      ficheProducts.reduce((acc, p) => acc + p.final_price, 0),
-    [ficheServices, ficheProducts],
+      clientId
+        ? allCoupons.filter(
+            (c) => c.recipient_client_id === clientId && c.isUsable && couponMatchesFiche(c, couponLines),
+          )
+        : [],
+    [allCoupons, clientId, couponLines],
   );
-  const couponsDiscount = useMemo(
-    () => selectedCoupons.reduce((acc, c) => acc + c.amount, 0),
-    [selectedCoupons],
+  const appliedCoupons = useMemo(
+    () => resolveCoupons(eligibleCoupons.filter((c) => selectedCouponIds.includes(c.id)), couponLines, billTotal),
+    [eligibleCoupons, selectedCouponIds, couponLines, billTotal],
   );
-  const subtotalAfterCoupons = Math.max(0, subtotal - couponsDiscount);
-  const effectiveTotal = totalOverride ?? subtotalAfterCoupons;
-  const hasOverride =
-    totalOverride !== null && Math.round(totalOverride * 100) !== Math.round(subtotalAfterCoupons * 100);
+  const effectiveTotal = amountDue(
+    subtotal,
+    totalOverride,
+    appliedCoupons.reduce((acc, c) => acc + c.amount, 0),
+  );
+  const hasOverride = totalOverride !== null && toCents(totalOverride) !== subtotal;
 
   const selectedClient = useMemo(() => clients.find((c) => c.id === clientId) ?? null, [clients, clientId]);
-  const lastTreatment = useMemo(() => selectedClient?.getLastTreatment() ?? null, [selectedClient]);
+  // The one before this fiche; `mode === 'add'` compares with today.
+  const lastTreatment = useLastTreatment(isOpen ? selectedClient?.id : null, {
+    excludeFicheId: fiche?.id,
+    before: fiche ? new Date(fiche.datetime) : null,
+  });
 
-  const clientOptions = clients.filter((c) => !c.isArchived).map((c) => ({ ...c, fullName: c.getFullName() }));
-  const operatorOptions = operators.filter((op) => !op.isArchived).map((op) => ({ ...op, fullName: op.getFullName() }));
+  // An archived client or operator stays in the list while this fiche uses it.
+  const clientOptions = clients.filter((c) => !c.isArchived || c.id === clientId).map((c) => ({ ...c, fullName: c.getFullName() }));
+  const operatorOptions = operators
+    .filter((op) => !op.isArchived || ficheServices.some((s) => s.operator_id === op.id))
+    .map((op) => ({ ...op, fullName: op.getFullName() }));
 
   const clientName = selectedClient?.getFullName() ?? 'Cliente sconosciuto';
 
@@ -616,10 +691,10 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
       const deltaMs = target.duration * 60000;
       return prev
         .filter((_, i) => i !== index)
-        // Pull the sequentially-later services up to close the freed slot,
-        // keeping any gaps between the remaining services intact.
+        // Pull the sequentially-later services of that day up to close the
+        // freed slot, keeping any gaps between the remaining services intact.
         .map((s) =>
-          s.start_time.getTime() >= oldEnd
+          s.start_time.getTime() >= oldEnd && isSameDay(s.start_time, target.start_time)
             ? { ...s, start_time: new Date(s.start_time.getTime() - deltaMs) }
             : s,
         );
@@ -689,22 +764,20 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
   // A product line's final_price is the LINE TOTAL (all pieces), exact to the cent;
   // list_price is the price of one piece. Readers never multiply final_price by quantity.
   // Changing the quantity resets the line to list price x quantity.
-  function setProductQuantity(productId: string, raw: string) {
-    const qty = Math.max(1, parseInt(raw, 10) || 1);
+  function setProductQuantity(index: number, raw: number | null) {
+    const quantity = Math.max(1, Math.trunc(raw ?? 1) || 1);
     setFicheProducts((prev) =>
-      prev.map((p) => p.product_id === productId ? { ...p, quantity: qty, final_price: p.list_price * qty } : p),
+      prev.map((p, i) => (i === index ? { ...p, quantity, final_price: toCents(p.list_price * quantity) } : p)),
     );
   }
 
-  function setProductLineTotal(productId: string, raw: string) {
-    const total = parseFloat(raw);
-    setFicheProducts((prev) =>
-      prev.map((p) => p.product_id === productId ? { ...p, final_price: isNaN(total) ? p.final_price : total } : p),
-    );
+  function setProductLineTotal(index: number, total: number | null) {
+    if (total === null) return;
+    setFicheProducts((prev) => prev.map((p, i) => (i === index ? { ...p, final_price: total } : p)));
   }
 
-  function removeProduct(productId: string) {
-    setFicheProducts((prev) => prev.filter((p) => p.product_id !== productId));
+  function removeProduct(index: number) {
+    setFicheProducts((prev) => prev.filter((_, i) => i !== index));
   }
 
   async function handleDelete() {
@@ -714,18 +787,61 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
       setShowDeleteConfirm(false);
       onClose();
       messagePopup.getState().success('Fiche eliminata con successo.');
-    } catch {
-      messagePopup.getState().error("Errore durante l'eliminazione.");
+    } catch (err) {
+      messagePopup.getState().error(err instanceof Error ? err.message : "Errore durante l'eliminazione.");
     }
   }
 
-  /** Persist all fiche fields + services + products. Returns the fiche id on success, throws on failure.
-   *  `reason` is forwarded to the audit log and only consumed by the RPC when the patch
-   *  contains whitelisted fiche-table fields (see `updateFiche` in the store). */
-  async function persistFiche(reason?: string, allowOperatorOverlap = false): Promise<string> {
+  /** Header fields that differ from the saved fiche; all of them when creating one. */
+  function headerPatch(): FicheHeaderPatch {
+    const current = {
+      client_id: clientId,
+      note,
+      total_override: totalOverride,
+      miscela: miscela.trim() || null,
+      tecnica: tecnica.trim() || null,
+    };
+    const loaded = loadedRef.current?.fiche;
+    if (!loaded) return { ...current, datetime: baseTime.toISOString() };
+    const patch: FicheHeaderPatch = {};
+    if (current.client_id !== loaded.client_id) patch.client_id = current.client_id;
+    // Compared as the field shows it: it has no seconds, the saved time may.
+    if (datetimeStr !== toDatetimeLocal(new Date(loaded.datetime))) patch.datetime = baseTime.toISOString();
+    if (current.note !== (loaded.note ?? '')) patch.note = current.note;
+    if (current.total_override !== (loaded.total_override ?? null)) patch.total_override = current.total_override;
+    if (current.miscela !== (loaded.miscela || null)) patch.miscela = current.miscela;
+    if (current.tecnica !== (loaded.tecnica || null)) patch.tecnica = current.tecnica;
+    return patch;
+  }
+
+  /** Lines to send: added or changed ones, and the ids taken off the fiche. */
+  function lineChanges() {
+    const saved = loadedRef.current;
+    const savedServices = new Map(saved?.services.map((s) => [s.id, s]));
+    const savedProducts = new Map(saved?.products.map((p) => [p.id, p]));
+    const keptServices = new Set(ficheServices.map((s) => s.id));
+    const keptProducts = new Set(ficheProducts.map((p) => p.id));
+    return {
+      services: servicesWithTimes.filter((s) => {
+        const before = s.id ? savedServices.get(s.id) : undefined;
+        return !before || !sameServiceLine(s, before);
+      }),
+      products: ficheProducts.filter((p) => {
+        const before = p.id ? savedProducts.get(p.id) : undefined;
+        return !before || !sameProductLine(p, before);
+      }),
+      removedServiceIds: [...savedServices.keys()].filter((id): id is string => !!id && !keptServices.has(id)),
+      removedProductIds: [...savedProducts.keys()].filter((id): id is string => !!id && !keptProducts.has(id)),
+    };
+  }
+
+  /** Persist all fiche fields + services + products, all or nothing. Throws on
+   *  failure. `reason` goes to the history of a closed fiche. */
+  async function persistFiche(reason?: string, allowOperatorOverlap = false): Promise<SavedFiche> {
     const validation = await callServerAction(() => validateFicheConflicts(
       clientId,
       servicesWithTimes.map((svc) => ({
+        id: svc.id,
         operator_id: svc.operator_id,
         operator_name: operators.find((op) => op.id === svc.operator_id)?.getFullName() ?? svc.operator_id,
         start_time: svc.start_time.toISOString(),
@@ -737,139 +853,64 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
     if (validation.error) throw new Error(validation.error);
     if (validation.operatorOverlap) throw new OperatorOverlapError(validation.operatorOverlap);
 
-    if (mode === 'add') {
-      const newFiche = await addFiche({ client_id: clientId, datetime: baseTime.toISOString(), status: FicheStatus.CREATED, note, total_override: totalOverride, miscela: miscela.trim() || null, tecnica: tecnica.trim() || null });
-      await Promise.all(
-        servicesWithTimes.map((svc) =>
-          addFicheService({
-            fiche_id: newFiche.id,
-            service_id: svc.service_id,
-            name: svc.name,
-            operator_id: svc.operator_id || undefined,
-            start_time: svc.start_time.toISOString(),
-            end_time: svc.end_time.toISOString(),
-            duration: svc.duration,
-            list_price: svc.list_price,
-            final_price: svc.final_price,
-            abbonamento_id: svc.abbonamento_id ?? null,
-          }),
-        ),
-      );
-      if (ficheProducts.length > 0) {
-        await Promise.all(
-          ficheProducts.map((prod) =>
-            addFicheProduct({ fiche_id: newFiche.id, product_id: prod.product_id, quantity: prod.quantity, list_price: prod.list_price, final_price: prod.final_price }),
-          ),
-        );
-      }
-      return newFiche.id;
-    }
-
-    if (!fiche) throw new Error('Fiche mancante');
-    await updateFiche(fiche.id, { client_id: clientId, datetime: baseTime.toISOString(), note, total_override: totalOverride, miscela: miscela.trim() || null, tecnica: tecnica.trim() || null }, reason);
-
-    const currentServiceIds = new Set(ficheServices.filter((s) => s.id).map((s) => s.id!));
-    for (const fs of fiche.getFicheServices()) {
-      if (!currentServiceIds.has(fs.id)) await deleteFicheService(fs.id);
-    }
-    for (const svc of servicesWithTimes) {
-      if (svc.id) {
-        await updateFicheService(svc.id, {
-          name: svc.name,
-          operator_id: svc.operator_id || undefined,
-          start_time: svc.start_time.toISOString(),
-          end_time: svc.end_time.toISOString(),
-          duration: svc.duration,
-          list_price: svc.list_price,
-          final_price: svc.final_price,
-          abbonamento_id: svc.abbonamento_id ?? null,
-        });
-      } else {
-        await addFicheService({
-          fiche_id: fiche.id,
-          service_id: svc.service_id,
-          name: svc.name,
-          operator_id: svc.operator_id || undefined,
-          start_time: svc.start_time.toISOString(),
-          end_time: svc.end_time.toISOString(),
-          duration: svc.duration,
-          list_price: svc.list_price,
-          final_price: svc.final_price,
-          abbonamento_id: svc.abbonamento_id ?? null,
-        });
-      }
-    }
-
-    const currentProductIds = new Set(ficheProducts.filter((p) => p.id).map((p) => p.id!));
-    for (const fp of fiche.getFicheProducts()) {
-      if (!currentProductIds.has(fp.id)) await deleteFicheProduct(fp.id);
-    }
-    for (const prod of ficheProducts) {
-      if (prod.id) {
-        await updateFicheProduct(prod.id, { quantity: prod.quantity, final_price: prod.final_price });
-      } else {
-        await addFicheProduct({ fiche_id: fiche.id, product_id: prod.product_id, quantity: prod.quantity, list_price: prod.list_price, final_price: prod.final_price });
-      }
-    }
-
-    return fiche.id;
+    if (mode === 'edit' && !fiche) throw new Error('Fiche mancante');
+    const changes = lineChanges();
+    return saveFiche({
+      ficheId: mode === 'edit' && fiche ? fiche.id : null,
+      fiche: headerPatch(),
+      services: changes.services.map((svc) => ({
+        id: svc.id,
+        service_id: svc.service_id,
+        name: svc.name,
+        operator_id: svc.operator_id || null,
+        start_time: svc.start_time.toISOString(),
+        end_time: svc.end_time.toISOString(),
+        duration: svc.duration,
+        list_price: svc.list_price,
+        final_price: toCents(svc.final_price),
+        abbonamento_id: svc.abbonamento_id ?? null,
+      })),
+      products: changes.products.map((prod) => ({
+        id: prod.id,
+        product_id: prod.product_id,
+        quantity: prod.quantity,
+        list_price: prod.list_price,
+        final_price: toCents(prod.final_price),
+      })),
+      removedServiceIds: changes.removedServiceIds,
+      removedProductIds: changes.removedProductIds,
+      reason,
+    });
   }
 
   function validateForm(): boolean {
     const newErrors: Record<string, string> = {};
     if (!clientId) newErrors.client_id = 'Seleziona un cliente';
     if (!datetimeStr) newErrors.datetime = 'Inserisci data e ora';
+    // A closed fiche may hold the work of an operator deleted since: that line
+    // can stay as it was.
+    const missesOperator = (s: FicheServiceDraft) =>
+      !s.operator_id && !(isCompleted && loadedRef.current?.services.some((l) => l.id === s.id && !l.operator_id));
     // A shop sale with no treatment is a fiche with products only.
     if (!ficheServices.length && !ficheProducts.length) newErrors.services = 'Aggiungi almeno un servizio o un prodotto';
-    else if (ficheServices.some((s) => !s.operator_id)) newErrors.services = 'Scegli un operatore per ogni servizio';
+    else if (ficheServices.some(missesOperator)) newErrors.services = 'Scegli un operatore per ogni servizio';
     setErrors(newErrors);
     // The message renders in the Servizi tab: show it, or Aggiungi looks like it did nothing.
     if (newErrors.services) setActiveTab('services');
     return !Object.values(newErrors).some(Boolean);
   }
 
-  /** Detects whether the form has changed against the original fiche snapshot
-   *  on the whitelisted fields (the same set forwarded to update_fiche_with_audit:
-   *  client_id, datetime, note, total_override, miscela, tecnica) plus the
-   *  fiche services/products lists (count + per-row id and final_price). The
-   *  scope is intentionally narrow — status/paid live outside this form, and
-   *  service/product mutations don't go through update_fiche_with_audit, so
-   *  they're tracked separately by their own stores' realtime echo. */
+  /** Whether saving would write anything. */
   function hasFormChanges(): boolean {
-    if (mode !== 'edit' || !fiche) return false;
-    if (clientId !== fiche.client_id) return true;
-    const originalIso = new Date(fiche.datetime).toISOString();
-    const currentIso = baseTime.toISOString();
-    if (originalIso !== currentIso) return true;
-    if ((note ?? '') !== (fiche.note ?? '')) return true;
-    if ((miscela.trim() || null) !== (fiche.miscela ?? null)) return true;
-    if ((tecnica.trim() || null) !== (fiche.tecnica ?? null)) return true;
-    if ((totalOverride ?? null) !== (fiche.total_override ?? null)) return true;
-
-    const origServices = fiche.getFicheServices();
-    if (ficheServices.length !== origServices.length) return true;
-    const origServiceIds = new Set(origServices.map((s) => s.id));
-    for (const draft of ficheServices) {
-      if (!draft.id) return true; // newly added (no persisted id yet)
-      if (!origServiceIds.has(draft.id)) return true;
-      const orig = origServices.find((s) => s.id === draft.id);
-      if (!orig) return true;
-      if (Math.round(draft.final_price * 100) !== Math.round(orig.final_price * 100)) return true;
-    }
-
-    const origProducts = fiche.getFicheProducts();
-    if (ficheProducts.length !== origProducts.length) return true;
-    const origProductIds = new Set(origProducts.map((p) => p.id));
-    for (const draft of ficheProducts) {
-      if (!draft.id) return true;
-      if (!origProductIds.has(draft.id)) return true;
-      const orig = origProducts.find((p) => p.id === draft.id);
-      if (!orig) return true;
-      if (Math.round(draft.final_price * 100) !== Math.round(orig.final_price * 100)) return true;
-      if ((draft.quantity ?? 1) !== (orig.quantity ?? 1)) return true;
-    }
-
-    return false;
+    if (mode !== 'edit') return false;
+    const changes = lineChanges();
+    return (
+      Object.keys(headerPatch()).length > 0 ||
+      changes.services.length > 0 ||
+      changes.products.length > 0 ||
+      changes.removedServiceIds.length > 0 ||
+      changes.removedProductIds.length > 0
+    );
   }
 
   /** Returns true when any service in the appointment falls outside the
@@ -1011,19 +1052,14 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      const ficheId = await persistFiche(undefined, allowOperatorOverlap);
-      const salonId = fiche?.salon_id;
-      if (!salonId) throw new Error('Salone mancante');
-
-      // Redeem any selected coupons before closing the fiche so the operator
-      // sees the failure and can react instead of having a closed fiche with
-      // dangling un-redeemed coupons.
-      for (const sel of selectedCoupons) {
-        if (sel.amount > 0) await applyCoupon(sel.coupon.id, ficheId, sel.amount);
-      }
+      const coupons = appliedCoupons.map((c) => ({ coupon_id: c.coupon.id, amount: c.amount }));
+      const saved = await persistFiche(undefined, allowOperatorOverlap);
+      // The modal stays open if the close fails: from here on the form holds
+      // the rows just saved.
+      loadForm(saved);
 
       const revenueDate = closingLate && revenueOn === 'today' ? format(new Date(), 'yyyy-MM-dd') : null;
-      await closeFiche(ficheId, salonId, payments, revenueDate, receiptIssued);
+      await closeFiche({ ficheId: saved.fiche.id, payments, coupons, revenueDate, receiptIssued });
       // Advances the "Conferma pagamento" step of the incassa-fiche guide.
       emitTourEvent('fiche:closed');
       onClose();
@@ -1211,7 +1247,7 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
               >
                 Salva
               </Button>
-              {!isCompleted && (
+              {!isCompleted && !isCancelled && (
                 <Button
                   variant="primary"
                   trailingIcon={ArrowRight}
@@ -1250,7 +1286,7 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
               {(
                 [
                   { id: 'edit' as const, label: 'Modifica', icon: Pencil, show: true },
-                  { id: 'payment' as const, label: 'Pagamento', icon: ReceiptText, show: true },
+                  { id: 'payment' as const, label: 'Pagamento', icon: ReceiptText, show: !isCancelled },
                   { id: 'history' as const, label: 'Cronologia', icon: History, show: true },
                 ]
               )
@@ -1408,7 +1444,9 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
                           }[field];
                           const Icon = config.icon;
                           const value = lastTreatment?.[field] ?? '';
-                          const placeholder = selectedClient ? config.empty : 'Seleziona un cliente…';
+                          const placeholder = !selectedClient
+                            ? 'Seleziona un cliente…'
+                            : lastTreatment === undefined ? 'Caricamento…' : config.empty;
                           return (
                             <Field key={field} label={config.label} labelIcon={Icon}>
                               {({ id }) => (
@@ -1584,7 +1622,7 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
                                     clientId={clientId}
                                     serviceId={svc.service_id}
                                     currentAbbonamentoId={svc.abbonamento_id}
-                                    otherDraftAssignments={abbonamentoDraftCounts(ficheServices, i)}
+                                    otherDraftAssignments={abbonamentoDraftCounts(ficheServices, i, storedServices)}
                                     onChange={(id) => setServiceAbbonamento(i, id)}
                                   />
 
@@ -1644,8 +1682,8 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
                           </div>
                         ) : (
                           <div className="divide-y divide-line xl:overflow-y-auto xl:overscroll-contain">
-                            {ficheProducts.map((prod) => (
-                              <div key={prod.product_id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                            {ficheProducts.map((prod, i) => (
+                              <div key={prod.id ?? prod.product_id ?? i} className="flex items-center justify-between gap-3 px-3 py-2.5">
                                 <div className="flex flex-col min-w-0 flex-1">
                                   <span className="text-sm text-[var(--lume-text)] truncate">{prod.name}</span>
                                   <span className="text-xs text-[var(--lume-text-muted)]">{prod.list_price.toFixed(2)} € / pz</span>
@@ -1654,7 +1692,7 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
                                 <div className="flex items-center gap-4 shrink-0">
                                   <NumberInput
                                     value={prod.quantity}
-                                    onChange={(v) => setProductQuantity(prod.product_id, String(v ?? 1))}
+                                    onChange={(v) => setProductQuantity(i, v)}
                                     min={1}
                                     step={1}
                                     size="sm"
@@ -1664,11 +1702,11 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
                                   <div className="flex items-center gap-1 shrink-0">
                                     <GiftToggle
                                       active={prod.final_price === 0}
-                                      onClick={() => setProductLineTotal(prod.product_id, prod.final_price === 0 ? String(prod.list_price * prod.quantity) : '0')}
+                                      onClick={() => setProductLineTotal(i, prod.final_price === 0 ? toCents(prod.list_price * prod.quantity) : 0)}
                                     />
                                     <NumberInput
                                       value={prod.final_price}
-                                      onChange={(v) => setProductLineTotal(prod.product_id, v === null ? '' : String(v))}
+                                      onChange={(v) => setProductLineTotal(i, v)}
                                       min={0}
                                       step={0.5}
                                       decimals={2}
@@ -1684,7 +1722,7 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
                                     size="sm"
                                     iconOnly
                                     aria-label="Rimuovi prodotto"
-                                    onClick={() => removeProduct(prod.product_id)}
+                                    onClick={() => removeProduct(i)}
                                   >
                                     <Trash2 />
                                   </Button>
@@ -1731,16 +1769,17 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
                   clientName={clientName}
                   ficheId={fiche?.id}
                   datetime={baseTime}
-                  services={ficheServices}
-                  products={ficheProducts}
-                  subtotal={subtotal}
-                  totalOverride={totalOverride}
+                  services={toServiceDrafts(storedServices)}
+                  products={toProductDrafts(storedProducts)}
+                  subtotal={storedSubtotal}
+                  totalOverride={liveFiche?.total_override ?? null}
                   salonName={salonName}
-                  couponDiscounts={selectedCoupons.map((c) => ({
-                    label: c.coupon.kind === 'gift_card' ? 'Gift card' : 'Coupon',
-                    detail: c.coupon.displayDiscount(),
-                    amount: c.amount,
-                  }))}
+                  couponDiscounts={storedRedemptions.map((r) => {
+                    const coupon = allCoupons.find((c) => c.id === r.coupon_id);
+                    return coupon?.kind === 'gift_card'
+                      ? { label: 'Gift card', detail: `saldo ${formatCurrency(r.remaining_after ?? 0)}`, amount: r.amount_applied }
+                      : { label: 'Coupon', detail: coupon?.displayDiscount(), amount: r.amount_applied };
+                  })}
                 />
               </div>
               <div className="flex flex-col gap-4 overflow-y-auto min-h-0">
@@ -1827,7 +1866,7 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
                   subtotal={subtotal}
                   totalOverride={totalOverride}
                   salonName={salonName}
-                  couponDiscounts={selectedCoupons.map((c) => ({
+                  couponDiscounts={appliedCoupons.map((c) => ({
                     label: c.coupon.kind === 'gift_card' ? 'Gift card' : 'Coupon',
                     detail: c.coupon.displayDiscount(),
                     amount: c.amount,
@@ -1836,11 +1875,11 @@ export function FicheModal({ mode, isOpen, onClose, fiche, datetime, operator, c
               </div>
               <div className="flex flex-col gap-4 overflow-y-auto min-h-0">
                 <CouponSuggestionsPanel
-                  clientId={clientId}
-                  services={ficheServices}
-                  products={ficheProducts}
-                  selected={selectedCoupons}
-                  onSelectedChange={setSelectedCoupons}
+                  coupons={eligibleCoupons}
+                  lines={couponLines}
+                  billTotal={billTotal}
+                  selectedIds={selectedCouponIds}
+                  onSelectedIdsChange={setSelectedCouponIds}
                 />
                 {closingLate && (
                   <div>

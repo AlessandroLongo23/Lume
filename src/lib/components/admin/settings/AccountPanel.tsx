@@ -9,6 +9,7 @@ import { SettingsCard } from './SettingsCard';
 import { useSubscriptionStore } from '@/lib/stores/subscription';
 import { isOwner, isOperator, canManageSalon } from '@/lib/auth/roles';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
+import { clearRecents } from '@/lib/components/shell/commandMenu/recents';
 
 function readImpersonatingCookie(): boolean {
   if (typeof document === 'undefined') return false;
@@ -74,6 +75,7 @@ export function AccountPanel() {
         throw new Error(data.error ?? 'Errore');
       }
       await fetch('/auth/logout', { method: 'POST' });
+      clearRecents();
       window.location.href = '/login';
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Errore durante l\'operazione';

@@ -180,35 +180,11 @@ export async function DELETE(request: NextRequest) {
       .in('id', targetIds)
       .eq('salon_id', profile.salon_id);
 
-    // Cascade: find fiches that reference any of these services, delete fiche_services + fiches
-    const { data: ficheServicesData, error: fsQueryError } = await supabaseAdmin
-      .from('fiche_services')
-      .select('fiche_id')
-      .in('service_id', targetIds);
-    if (fsQueryError) throw fsQueryError;
-
-    const ficheIds = [...new Set((ficheServicesData ?? []).map((fs: { fiche_id: string }) => fs.fiche_id))];
-
-    if (ficheIds.length > 0) {
-      const { error: fsDeleteError } = await supabaseAdmin
-        .from('fiche_services')
-        .delete()
-        .in('fiche_id', ficheIds);
-      if (fsDeleteError) throw fsDeleteError;
-
-      const { error: fichesError } = await supabaseAdmin
-        .from('fiches')
-        .delete()
-        .in('id', ficheIds)
-        .eq('salon_id', profile.salon_id);
-      if (fichesError) throw fichesError;
-    }
-
-    const { error: dbError } = await supabaseAdmin
-      .from('services')
-      .delete()
-      .in('id', targetIds)
-      .eq('salon_id', profile.salon_id);
+    // Appointments keep their lines, with the name and the price they had.
+    const { error: dbError } = await supabaseAdmin.rpc('delete_services', {
+      p_salon_id: profile.salon_id,
+      p_ids: targetIds,
+    });
     if (dbError) throw dbError;
 
     if (targetIds.length === 1) {
@@ -234,8 +210,7 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Unknown error';
-    console.error('Error deleting service:', msg);
-    return NextResponse.json({ success: false, error: msg }, { status: 500 });
+    console.error('Error deleting service:', error);
+    return NextResponse.json({ success: false, error: "Errore durante l'eliminazione." }, { status: 500 });
   }
 }

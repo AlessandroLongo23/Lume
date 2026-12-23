@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
-import { isAuthUserOrphaned } from '@/lib/server/deleteSalonCascade';
+import { getSessionUser } from '@/lib/auth/session';
+import { deleteUnusedLogins } from '@/lib/server/deleteSalonCascade';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 // GDPR Art. 17 — Right to erasure ("right to be forgotten").
@@ -13,32 +14,39 @@ import { createAdminClient } from '@/lib/supabase/admin';
 
 export async function DELETE() {
   const supabase = await createServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getSessionUser(supabase);
   if (!user) return NextResponse.json({ error: 'Non autenticato' }, { status: 401 });
 
   const admin = createAdminClient();
 
   // Refuse if the user still owns or works at any salon. They must clean up
   // those bindings first, otherwise we'd silently orphan tenant data.
-  const [{ count: ownerCount }, { count: operatorCount }, { count: clientCount }] = await Promise.all([
+  const links = await Promise.all([
     admin.from('salons').select('*', { count: 'exact', head: true }).eq('owner_id', user.id),
     admin.from('operators').select('*', { count: 'exact', head: true }).eq('user_id', user.id),
     admin.from('clients').select('*', { count: 'exact', head: true }).eq('user_id', user.id),
   ]);
 
-  if ((ownerCount ?? 0) > 0) {
+  // A lookup that fails must not read as "no links".
+  if (links.some(({ error }) => error)) {
+    console.error('delete-self lookup failed:', links.find(({ error }) => error)?.error);
+    return NextResponse.json({ error: 'Errore durante la cancellazione dell\'account. Riprova.' }, { status: 500 });
+  }
+  const [ownerCount, operatorCount, clientCount] = links.map(({ count }) => count ?? 0);
+
+  if (ownerCount > 0) {
     return NextResponse.json({
       error: 'Sei ancora proprietario di un salone. Elimina prima il salone dalla pagina account.',
       code: 'STILL_OWNER',
     }, { status: 409 });
   }
-  if ((operatorCount ?? 0) > 0) {
+  if (operatorCount > 0) {
     return NextResponse.json({
       error: 'Sei ancora operatore di un salone. Esci prima dal salone.',
       code: 'STILL_OPERATOR',
     }, { status: 409 });
   }
-  if ((clientCount ?? 0) > 0) {
+  if (clientCount > 0) {
     return NextResponse.json({
       error: 'Sei registrato come cliente di uno o più saloni. Contatta il salone per la cancellazione, oppure scrivi a privacy@lumeapp.it.',
       code: 'STILL_CLIENT',
@@ -63,16 +71,10 @@ export async function DELETE() {
   await admin.from('user_salon_memberships').delete().eq('user_id', user.id);
   await admin.from('user_active_salon').delete().eq('user_id', user.id);
 
-  // Belt-and-suspenders: only delete the auth identity if it really is orphaned.
-  if (await isAuthUserOrphaned(admin, user.id)) {
-    const { error } = await admin.auth.admin.deleteUser(user.id);
-    if (error) {
-      console.error('delete-self auth deleteUser failed:', error);
-      return NextResponse.json({ error: 'Errore durante la cancellazione dell\'account.' }, { status: 500 });
-    }
-  } else {
-    // Should not happen given the checks above, but log loudly if it does.
-    console.error('delete-self: user not orphaned after cleanup', user.id);
+  // Deletes the login only when nothing uses it any more.
+  const deleted = await deleteUnusedLogins(admin, [user.id]);
+  if (deleted.length === 0) {
+    console.error('delete-self: login still in use after cleanup', user.id);
     return NextResponse.json({ error: 'Cancellazione incompleta. Contatta il supporto.' }, { status: 500 });
   }
 

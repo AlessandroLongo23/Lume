@@ -25,12 +25,14 @@ function extFromMime(mime: string): string {
   return 'bin';
 }
 
-function pathFromPublicUrl(url: string): string | null {
-  // ".../storage/v1/object/public/salon-branding/<path>"
-  const marker = `/storage/v1/object/public/${BUCKET}/`;
+/** Path of a stored image, only when it is in the salon's own folder: the caller deletes it. */
+function ownPathFromPublicUrl(url: string, salonId: string): string | null {
+  // ".../storage/v1/object/public/salon-branding/<salon id>/<file>"
+  const marker = `/storage/v1/object/public/${BUCKET}/${salonId}/`;
   const idx = url.indexOf(marker);
   if (idx === -1) return null;
-  return url.slice(idx + marker.length);
+  const file = url.slice(idx + marker.length);
+  return /^[\w.-]+$/.test(file) ? `${salonId}/${file}` : null;
 }
 
 export async function POST(req: NextRequest) {
@@ -91,7 +93,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (prev) {
-    const oldPath = pathFromPublicUrl(prev);
+    const oldPath = ownPathFromPublicUrl(prev, ctx.salonId);
     if (oldPath && oldPath !== path) {
       await ctx.admin.storage.from(BUCKET).remove([oldPath]).catch(() => {});
     }
@@ -129,7 +131,7 @@ export async function DELETE(req: NextRequest) {
   }
 
   if (prev) {
-    const oldPath = pathFromPublicUrl(prev);
+    const oldPath = ownPathFromPublicUrl(prev, ctx.salonId);
     if (oldPath) {
       await ctx.admin.storage.from(BUCKET).remove([oldPath]).catch(() => {});
     }

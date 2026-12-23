@@ -676,7 +676,8 @@ export type Database = {
           final_price: number
           id: string
           list_price: number
-          product_id: string
+          name: string | null
+          product_id: string | null
           quantity: number
           salon_id: string
         }
@@ -685,7 +686,8 @@ export type Database = {
           final_price?: number
           id?: string
           list_price?: number
-          product_id: string
+          name?: string | null
+          product_id?: string | null
           quantity?: number
           salon_id: string
         }
@@ -694,7 +696,8 @@ export type Database = {
           final_price?: number
           id?: string
           list_price?: number
-          product_id?: string
+          name?: string | null
+          product_id?: string | null
           quantity?: number
           salon_id?: string
         }
@@ -822,6 +825,7 @@ export type Database = {
       }
       fiches: {
         Row: {
+          booking_contact: Json | null
           booking_source: string
           cancel_token: string | null
           client_confirmed_at: string | null
@@ -832,18 +836,18 @@ export type Database = {
           miscela: string | null
           note: string | null
           paid: boolean
+          receipt_issued: boolean | null
           reminder_channel: string | null
           reminder_error: string | null
           reminder_message_id: string | null
           reminder_sent_at: string | null
           reminder_status: string | null
           reminder_token: string | null
+          revenue_date: string | null
           review_request_error: string | null
           review_request_sent_at: string | null
           review_request_sid: string | null
           review_request_status: string | null
-          receipt_issued: boolean | null
-          revenue_date: string | null
           salon_id: string
           send_review_request: boolean
           status: string | null
@@ -853,8 +857,10 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          booking_contact?: Json | null
           booking_source?: string
           cancel_token?: string | null
+          client_confirmed_at?: string | null
           client_id?: string | null
           created_at?: string
           datetime?: string | null
@@ -862,12 +868,18 @@ export type Database = {
           miscela?: string | null
           note?: string | null
           paid?: boolean
+          receipt_issued?: boolean | null
+          reminder_channel?: string | null
+          reminder_error?: string | null
+          reminder_message_id?: string | null
+          reminder_sent_at?: string | null
+          reminder_status?: string | null
+          reminder_token?: string | null
+          revenue_date?: string | null
           review_request_error?: string | null
           review_request_sent_at?: string | null
           review_request_sid?: string | null
           review_request_status?: string | null
-          receipt_issued?: boolean | null
-          revenue_date?: string | null
           salon_id: string
           send_review_request?: boolean
           status?: string | null
@@ -875,17 +887,12 @@ export type Database = {
           total_override?: number | null
           updated_at?: string
           updated_by?: string | null
-          client_confirmed_at?: string | null
-          reminder_channel?: string | null
-          reminder_error?: string | null
-          reminder_message_id?: string | null
-          reminder_sent_at?: string | null
-          reminder_status?: string | null
-          reminder_token?: string | null
         }
         Update: {
+          booking_contact?: Json | null
           booking_source?: string
           cancel_token?: string | null
+          client_confirmed_at?: string | null
           client_id?: string | null
           created_at?: string
           datetime?: string | null
@@ -893,12 +900,18 @@ export type Database = {
           miscela?: string | null
           note?: string | null
           paid?: boolean
+          receipt_issued?: boolean | null
+          reminder_channel?: string | null
+          reminder_error?: string | null
+          reminder_message_id?: string | null
+          reminder_sent_at?: string | null
+          reminder_status?: string | null
+          reminder_token?: string | null
+          revenue_date?: string | null
           review_request_error?: string | null
           review_request_sent_at?: string | null
           review_request_sid?: string | null
           review_request_status?: string | null
-          receipt_issued?: boolean | null
-          revenue_date?: string | null
           salon_id?: string
           send_review_request?: boolean
           status?: string | null
@@ -906,13 +919,6 @@ export type Database = {
           total_override?: number | null
           updated_at?: string
           updated_by?: string | null
-          client_confirmed_at?: string | null
-          reminder_channel?: string | null
-          reminder_error?: string | null
-          reminder_message_id?: string | null
-          reminder_sent_at?: string | null
-          reminder_status?: string | null
-          reminder_token?: string | null
         }
         Relationships: [
           {
@@ -1471,17 +1477,17 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "orders_operator_id_fkey"
-            columns: ["supplier_id"]
-            isOneToOne: false
-            referencedRelation: "operators"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "orders_salon_id_fkey"
             columns: ["salon_id"]
             isOneToOne: false
             referencedRelation: "salons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orders_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
             referencedColumns: ["id"]
           },
         ]
@@ -1830,6 +1836,24 @@ export type Database = {
           region?: string | null
           status?: Database["public"]["Enums"]["prospect_status"]
           updated_at?: string
+        }
+        Relationships: []
+      }
+      rate_limits: {
+        Row: {
+          hits: number
+          key: string
+          window_start: string
+        }
+        Insert: {
+          hits?: number
+          key: string
+          window_start: string
+        }
+        Update: {
+          hits?: number
+          key?: string
+          window_start?: string
         }
         Relationships: []
       }
@@ -2825,6 +2849,7 @@ export type Database = {
           client_id: string
           first_name: string
           last_name: string
+          max_lead_days: number
           operating_hours: Json
           phone_number: string
           phone_prefix: string
@@ -2839,6 +2864,16 @@ export type Database = {
           salon_phone: string
           salon_slug: string
         }[]
+      }
+      close_fiche: {
+        Args: {
+          p_coupons?: Json
+          p_fiche_id: string
+          p_payments: Json
+          p_receipt_issued?: boolean
+          p_revenue_date?: string
+        }
+        Returns: Json
       }
       consume_whatsapp_credit: {
         Args: { p_fiche_id: string; p_salon_id: string }
@@ -2863,10 +2898,42 @@ export type Database = {
           status: string
         }[]
       }
-      demo_roll_forward: {
-        Args: { p_salon_id: string }
-        Returns: Json
+      delete_all_rows: {
+        Args: { p_entity: string; p_salon_id: string }
+        Returns: string[]
       }
+      delete_clients: {
+        Args: { p_ids: string[]; p_salon_id: string }
+        Returns: {
+          client_id: string
+          user_id: string
+        }[]
+      }
+      delete_operators: {
+        Args: { p_ids: string[]; p_salon_id: string }
+        Returns: {
+          operator_id: string
+          user_id: string
+        }[]
+      }
+      delete_product_category: {
+        Args: { p_id: string; p_salon_id: string }
+        Returns: number
+      }
+      delete_products: {
+        Args: { p_ids: string[]; p_salon_id: string }
+        Returns: number
+      }
+      delete_salon: { Args: { p_salon_id: string }; Returns: string[] }
+      delete_service_category: {
+        Args: { p_id: string; p_salon_id: string }
+        Returns: number
+      }
+      delete_services: {
+        Args: { p_ids: string[]; p_salon_id: string }
+        Returns: number
+      }
+      demo_roll_forward: { Args: { p_salon_id: string }; Returns: Json }
       due_review_requests: {
         Args: { p_now: string }
         Returns: {
@@ -2876,6 +2943,7 @@ export type Database = {
           salon_id: string
         }[]
       }
+      find_auth_user_by_email: { Args: { p_email: string }; Returns: string }
       get_author_card: {
         Args: { p_user_id: string }
         Returns: {
@@ -2979,9 +3047,28 @@ export type Database = {
         Args: { p_credits: number; p_salon_id: string; p_session_id: string }
         Returns: number
       }
+      hit_rate_limit: {
+        Args: { p_key: string; p_max: number; p_window_seconds: number }
+        Returns: boolean
+      }
       is_client_allowed_to_book: {
         Args: { p_email: string; p_phone: string; p_salon_id: string }
         Returns: boolean
+      }
+      match_booking_client: {
+        Args: {
+          p_email: string
+          p_only_enabled?: boolean
+          p_phone: string
+          p_phone_prefix: string
+          p_salon_id: string
+        }
+        Returns: string
+      }
+      operator_tier_limit: { Args: { p_tier: string }; Returns: number }
+      phone_digits: {
+        Args: { p_number: string; p_prefix?: string }
+        Returns: string
       }
       platform_salon_stats: {
         Args: { p_month_start: string; p_salon_ids: string[] }
@@ -2996,6 +3083,23 @@ export type Database = {
       refund_whatsapp_credit: {
         Args: { p_fiche_id: string; p_salon_id: string }
         Returns: number
+      }
+      remove_staff_access: {
+        Args: { p_salon_id: string; p_user_ids: string[] }
+        Returns: undefined
+      }
+      salon_takes_bookings: { Args: { p_salon_id: string }; Returns: boolean }
+      save_fiche: {
+        Args: {
+          p_fiche: Json
+          p_fiche_id: string
+          p_products: Json
+          p_reason?: string
+          p_removed_product_ids?: string[]
+          p_removed_service_ids?: string[]
+          p_services: Json
+        }
+        Returns: Json
       }
       search_global: {
         Args: { q: string }
@@ -3017,11 +3121,14 @@ export type Database = {
         Args: { p_mesi?: number; p_salon_id?: string }
         Returns: Json
       }
+      unused_logins: { Args: { p_ids: string[] }; Returns: string[] }
       update_fiche_with_audit: {
         Args: { p_fiche_id: string; p_patch: Json; p_reason?: string }
         Returns: {
+          booking_contact: Json | null
           booking_source: string
           cancel_token: string | null
+          client_confirmed_at: string | null
           client_id: string | null
           created_at: string
           datetime: string | null
@@ -3029,6 +3136,14 @@ export type Database = {
           miscela: string | null
           note: string | null
           paid: boolean
+          receipt_issued: boolean | null
+          reminder_channel: string | null
+          reminder_error: string | null
+          reminder_message_id: string | null
+          reminder_sent_at: string | null
+          reminder_status: string | null
+          reminder_token: string | null
+          revenue_date: string | null
           review_request_error: string | null
           review_request_sent_at: string | null
           review_request_sid: string | null

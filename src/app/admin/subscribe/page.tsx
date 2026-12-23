@@ -19,6 +19,7 @@ import { Callout } from '@/lib/components/shared/ui/Callout';
 import { Button } from '@/lib/components/shared/ui/Button';
 import { PageHeader } from '@/lib/components/shared/ui/PageHeader';
 import { StatusDot } from '@/lib/components/shared/ui/StatusDot';
+import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
 import { Stat, StatRow } from '@/lib/components/shared/ui/StatRow';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -35,16 +36,32 @@ function TrialChip() {
   );
 }
 
-function PastDueChip() {
+function PastDueCallout() {
+  const role = useSubscriptionStore((s) => s.role);
   const [loading, setLoading] = useState(false);
   const openPortal = async () => {
     setLoading(true);
     try {
       const res = await fetch('/api/stripe/portal', { method: 'POST' });
       const data = await res.json();
-      if (data.url) window.location.href = data.url;
-    } catch { setLoading(false); }
+      if (data.url) {
+        window.location.href = data.url;
+        return;
+      }
+      messagePopup.getState().error(data.error ?? 'Errore durante l’apertura del portale.');
+    } catch {
+      messagePopup.getState().error('Errore durante l’apertura del portale.');
+    }
+    setLoading(false);
   };
+
+  if (role === 'operator') {
+    return (
+      <Callout tone="warning" title="Pagamento non riuscito.">
+        Contatta il titolare del salone per riattivare l&apos;accesso.
+      </Callout>
+    );
+  }
   return (
     <Callout
       tone="warning"
@@ -61,7 +78,7 @@ function PastDueChip() {
         </Button>
       }
     >
-      Aggiorna il metodo di pagamento per non perdere l&apos;accesso.
+      Aggiorna il metodo di pagamento per riprendere a usare Lume.
     </Callout>
   );
 }
@@ -221,7 +238,7 @@ function ExpiredState({ wasCanceled, justBoughtWhatsApp }: { wasCanceled: boolea
     <>
       <Callout tone="warning" title={wasCanceled ? 'Abbonamento terminato.' : 'Prova gratuita scaduta.'}>
         {isOperator
-          ? 'Contatta il proprietario del salone per riattivare l’accesso.'
+          ? 'Contatta il titolare del salone per riattivare l’accesso.'
           : 'Scegli un piano per riprendere a usare Lume.'}
       </Callout>
 
@@ -231,6 +248,21 @@ function ExpiredState({ wasCanceled, justBoughtWhatsApp }: { wasCanceled: boolea
 
       <InvoiceList />
 
+      <ReferralSection />
+    </>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// State D — The subscription exists but its last payment failed. No plan to
+// pick here: a second checkout would bill the salon twice.
+// ─────────────────────────────────────────────────────────────────────────────
+function PastDueState({ justBoughtWhatsApp }: { justBoughtWhatsApp: boolean }) {
+  return (
+    <>
+      <PastDueCallout />
+      <WhatsAppCreditsSection justBought={justBoughtWhatsApp} />
+      <InvoiceList />
       <ReferralSection />
     </>
   );
@@ -310,6 +342,7 @@ export default function SubscribePage() {
   const isTrialing = useSubscriptionStore((s) => s.isTrialing);
   const isLoading = useSubscriptionStore((s) => s.isLoading);
   const subscriptionStatus = useSubscriptionStore((s) => s.subscriptionStatus);
+  const isPastDue = subscriptionStatus === 'past_due' || subscriptionStatus === 'unpaid';
   const trialEndsAt = useSubscriptionStore((s) => s.trialEndsAt);
   const fetchSubscription = useSubscriptionStore((s) => s.fetchSubscription);
 
@@ -368,7 +401,7 @@ export default function SubscribePage() {
     <div className="mx-auto max-w-3xl space-y-8">
       <PageHeader
         title="Abbonamento"
-        subtitle={isActive ? 'Piano, prossimo addebito e storico fatture.' : 'Scegli il piano più adatto al tuo salone.'}
+        subtitle={isActive || isPastDue ? 'Piano, prossimo addebito e storico fatture.' : 'Scegli il piano più adatto al tuo salone.'}
       />
 
       {success && isPolling && (
@@ -394,12 +427,12 @@ export default function SubscribePage() {
         </Callout>
       )}
 
-      {subscriptionStatus === 'past_due' && <PastDueChip />}
-
       {isActive ? (
         <ActiveState forExtraOperator={forExtraOperator} justBoughtWhatsApp={justBoughtWhatsApp} />
       ) : isTrialing ? (
         <TrialState trialEndDate={trialEndDate} justBoughtWhatsApp={justBoughtWhatsApp} />
+      ) : isPastDue ? (
+        <PastDueState justBoughtWhatsApp={justBoughtWhatsApp} />
       ) : (
         <ExpiredState wasCanceled={subscriptionStatus === 'canceled'} justBoughtWhatsApp={justBoughtWhatsApp} />
       )}

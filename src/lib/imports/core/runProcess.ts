@@ -1,5 +1,6 @@
 import 'server-only';
-import { Resend } from 'resend';
+import { forwardToConcierge } from './concierge';
+import { updateClaimedJob, type JobPatch, type JobRun } from './importRun';
 import { loadParsedFile } from './loadParsedFile';
 import { mapColumns, type MappingResult } from './llmMapper';
 import { smartMapColumns } from './smartMapper';
@@ -9,31 +10,44 @@ import { createAdminClient } from '@/lib/supabase/admin';
 
 const PREVIEW_ROW_COUNT = 20;
 
-export type SupabaseAdmin = ReturnType<typeof createAdminClient>;
+/**
+ * Each attempt can pay for an AI call. A file that outlives the function this
+ * many times goes to the team.
+ */
+export const MAX_READ_ATTEMPTS = 3;
 
 /**
- * Stage 1 of the import pipeline. Runs synchronously inside the API route
- * (after() boundary), updating the import_jobs row as it progresses so the
- * UI can stream state via Supabase Realtime.
+ * Stage 1 of the import pipeline. Runs inside the API route (after() boundary)
+ * on a job already claimed with `claimJob`, updating the import_jobs row as it
+ * progresses so the UI can stream state via Supabase Realtime. Every write
+ * checks that the run still holds the job, so a cancelled job stays cancelled.
  *
  * Entity-agnostic: dispatches to the matching EntityImportConfig via the
  * registry. If column mapping can't satisfy the config's required fields
  * with confidence, the job is handed off to the existing concierge email
  * flow so the salon never gets stuck.
  */
-export async function runProcessImport(jobId: string): Promise<void> {
+export async function runProcessImport(jobId: string, run: JobRun): Promise<void> {
   const supabase = createAdminClient();
   const log = (msg: string, meta?: Record<string, unknown>) =>
     console.log(`[runProcessImport ${jobId.slice(0, 8)}] ${msg}`, meta ?? '');
+  const report = (patch: JobPatch) => updateClaimedJob(supabase, jobId, run, patch);
 
   try {
-    log('start');
-    await markJob(supabase, jobId, { status: 'parsing' });
+    log('start', { attempt: run.attempt });
+    if (run.attempt > MAX_READ_ATTEMPTS) {
+      const handedOff = await report({
+        status: 'needs_concierge',
+        failure_reason: 'Il file è troppo pesante per la lettura automatica. Lo importa il team Lume.',
+      });
+      if (handedOff) await forwardToConcierge(supabase, jobId);
+      return;
+    }
 
     // 1. Download + parse
     const { data: job, error: jobErr } = await supabase
       .from('import_jobs')
-      .select('storage_path, source_filename, source_sheet_name, entity, salon_id, created_by, source_size_bytes')
+      .select('storage_path, source_filename, source_sheet_name, entity')
       .eq('id', jobId)
       .single();
     if (jobErr || !job) throw new Error(`job ${jobId} not found: ${jobErr?.message}`);
@@ -45,7 +59,7 @@ export async function runProcessImport(jobId: string): Promise<void> {
     log('parsed', { rows: parsed.rows.length, headers: parsed.headers.length, entity: job.entity });
 
     if (parsed.rows.length === 0) {
-      await markJob(supabase, jobId, { status: 'failed', failure_reason: 'Il file non contiene righe utili.' });
+      await report({ status: 'failed', failure_reason: 'Il file non contiene righe utili.' });
       return;
     }
 
@@ -73,12 +87,12 @@ export async function runProcessImport(jobId: string): Promise<void> {
 
     if (!config.hasRequiredCoverage(mappingResult.mappings)) {
       log('no required-field coverage — routing to concierge');
-      await markJob(supabase, jobId, {
+      const handedOff = await report({
         status: 'needs_concierge',
         mapping_json: mappingResult,
         failure_reason: `${config.insufficientMappingReason} Il team Lume importerà il file manualmente entro 24 ore.`,
       });
-      await forwardToConcierge(supabase, jobId, job.source_filename).catch((err) => log('concierge forward failed', { err: String(err) }));
+      if (handedOff) await forwardToConcierge(supabase, jobId);
       return;
     }
 
@@ -91,7 +105,7 @@ export async function runProcessImport(jobId: string): Promise<void> {
     // per-entity flow it's harmless extra metadata.
     const eligibility = evaluateAutoCommitEligibility(mappingResult.mappings, config, mappingResult);
 
-    await markJob(supabase, jobId, {
+    await report({
       status: 'awaiting_review',
       total_rows: parsed.rows.length,
       mapping_json: mappingResult,
@@ -108,41 +122,6 @@ export async function runProcessImport(jobId: string): Promise<void> {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`[runProcessImport ${jobId.slice(0, 8)}] FAILED:`, msg);
-    await markJob(supabase, jobId, { status: 'failed', failure_reason: msg }).catch(() => {});
+    await report({ status: 'failed', failure_reason: msg });
   }
-}
-
-async function markJob(supabase: SupabaseAdmin, jobId: string, patch: Record<string, unknown>): Promise<void> {
-  const { error } = await supabase.from('import_jobs').update(patch).eq('id', jobId);
-  if (error) console.error('[runProcessImport] markJob error:', error.message);
-}
-
-async function forwardToConcierge(supabase: SupabaseAdmin, jobId: string, sourceFilename: string): Promise<void> {
-  if (!process.env.RESEND_API_KEY || !process.env.NOTIFICATION_EMAIL) return;
-  const { data: job } = await supabase
-    .from('import_jobs')
-    .select('salon_id, created_by, storage_path, source_size_bytes, entity')
-    .eq('id', jobId)
-    .single();
-  if (!job) return;
-  const { data: signed } = await supabase.storage.from('imports').createSignedUrl(job.storage_path, 60 * 60 * 24 * 7);
-
-  const resend = new Resend(process.env.RESEND_API_KEY);
-  await resend.emails.send({
-    from: 'Lume <onboarding@resend.dev>',
-    to: [process.env.NOTIFICATION_EMAIL!],
-    subject: `[Lume Migration — needs_concierge] salon ${job.salon_id}`,
-    text: [
-      "Un import automatico non è andato a buon fine — necessita intervento manuale.",
-      '',
-      `Salon ID:   ${job.salon_id}`,
-      `Created by: ${job.created_by}`,
-      `Job ID:     ${jobId}`,
-      `Entity:     ${job.entity}`,
-      `Filename:   ${sourceFilename}`,
-      `Size:       ${job.source_size_bytes ?? 'n/a'} bytes`,
-      '',
-      `Download (7 giorni): ${signed?.signedUrl ?? '(unavailable)'}`,
-    ].join('\n'),
-  });
 }

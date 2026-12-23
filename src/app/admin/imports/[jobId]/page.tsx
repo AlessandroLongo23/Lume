@@ -46,16 +46,29 @@ const IMPORTATI_HINT_BY_ENTITY: Record<string, string> = {
   services: 'Servizi aggiunti correttamente.',
 };
 
+/** How often to ask the server to continue an import whose run is gone. */
+const RESUME_INTERVAL_MS = 30_000;
+
 export default function ImportReviewPage({ params }: { params: Promise<{ jobId: string }> }) {
   const { jobId } = use(params);
   const router = useRouter();
-  const job = useImportsStore((s) => s.current);
+  const current = useImportsStore((s) => s.current);
   const fetchJob = useImportsStore((s) => s.fetchJob);
-  const isLoading = useImportsStore((s) => s.isLoading);
+  // The store keeps the last job opened, on this page or a previous one. Until
+  // this one arrives there is nothing to show: the columns of another file must
+  // never reach the review form.
+  const job = current?.id === jobId ? current : null;
+  const [fetchedId, setFetchedId] = useState<string | null>(null);
 
   // Initial fetch + Realtime subscription on this single job row
   useEffect(() => {
-    fetchJob(jobId);
+    let isStale = false;
+    fetchJob(jobId).finally(() => {
+      if (!isStale) setFetchedId(jobId);
+    });
+    return () => {
+      isStale = true;
+    };
   }, [jobId, fetchJob]);
 
   useRealtimeStore('import_jobs', () => fetchJob(jobId), job?.salon_id ?? null);
@@ -75,6 +88,29 @@ export default function ImportReviewPage({ params }: { params: Promise<{ jobId: 
     return () => clearInterval(interval);
   }, [jobId, job, fetchJob]);
 
+  // A run can be killed at the time limit of the function that hosts it. The
+  // server continues the import only when the previous run is gone. The files of
+  // the initial import are read by its own run, but once confirmed here they are
+  // committed like any other.
+  const resumeUrl =
+    job?.status === 'committing'
+      ? `/api/imports/${jobId}/commit`
+      : (job?.status === 'queued' || job?.status === 'parsing') && !job.onboarding_id
+        ? '/api/imports/start'
+        : null;
+  useEffect(() => {
+    if (!resumeUrl) return;
+    const resume = () =>
+      fetch(resumeUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId, resume: true }),
+      }).catch((err) => console.warn('[imports] resume failed', err));
+    resume();
+    const interval = setInterval(resume, RESUME_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [jobId, resumeUrl]);
+
   // Resolve config once we know the entity. If the entity isn't registered
   // (legacy job? out-of-band insert? onboarding child still being classified?),
   // surface a clean error.
@@ -87,7 +123,7 @@ export default function ImportReviewPage({ params }: { params: Promise<{ jobId: 
     }
   }, [job]);
 
-  if (isLoading && !job) {
+  if (!job && (current || fetchedId !== jobId)) {
     return <CenteredSpinner label="Carico l'import..." />;
   }
   if (!job) {
@@ -170,7 +206,7 @@ function StatusRouter({
     case 'parsing':
       return <ParsingPanel job={job} />;
     case 'awaiting_review':
-      return <ReviewPanel job={job} jobId={jobId} config={config} />;
+      return <ReviewPanel key={job.id} job={job} jobId={jobId} config={config} />;
     case 'committing':
       return <CommittingPanel job={job} importedHint={importedHint} config={config} />;
     case 'completed':
@@ -263,7 +299,11 @@ function ReviewPanel({ job, jobId, config }: { job: ImportJob; jobId: string; co
 
   const handleCancel = async () => {
     setShowCancelConfirm(false);
-    await fetch(`/api/imports/${jobId}/cancel`, { method: 'POST' });
+    const res = await fetch(`/api/imports/${jobId}/cancel`, { method: 'POST' }).catch(() => null);
+    if (!res?.ok) {
+      messagePopup.getState().error("Non è stato possibile annullare l'importazione. Riprova.");
+      return;
+    }
     router.push(config.redirectAfterCompletion);
   };
 

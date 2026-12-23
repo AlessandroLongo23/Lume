@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence } from 'motion/react';
 import { InvitationView } from '@/lib/components/onboarding/InvitationView';
@@ -9,6 +9,7 @@ import { MagicView } from '@/lib/components/onboarding/MagicView';
 import { DoneView } from '@/lib/components/onboarding/DoneView';
 import { BookingInviteView } from '@/lib/components/onboarding/BookingInviteView';
 import { ReadyView } from '@/lib/components/onboarding/ReadyView';
+import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
 import { useOnboardingUpload } from '@/lib/components/onboarding/useOnboardingUpload';
 import {
   TERMINAL_STATUSES,
@@ -27,6 +28,8 @@ interface Props {
 }
 
 const POLL_INTERVAL_MS = 1500;
+/** How often to ask the server to continue an import whose run is gone. */
+const RESUME_INTERVAL_MS = 30_000;
 
 /**
  * Top-level state machine for the onboarding bulk-import wizard.
@@ -67,16 +70,6 @@ export default function OnboardingImportClient({
 
   const upload = useOnboardingUpload();
 
-  // Resume any in-flight onboarding once on mount.
-  const didResumeRef = useRef(false);
-  useEffect(() => {
-    if (!existingOnboardingId || didResumeRef.current) return;
-    didResumeRef.current = true;
-    fetch(`/api/onboarding/imports/${existingOnboardingId}/resume`, { method: 'POST' }).catch(
-      (err) => console.warn('[onboarding] resume failed', err),
-    );
-  }, [existingOnboardingId]);
-
   const refresh = useCallback(async (id: string) => {
     try {
       const res = await fetch(`/api/onboarding/imports/${id}`, { cache: 'no-store' });
@@ -108,6 +101,20 @@ export default function OnboardingImportClient({
       clearInterval(interval);
     };
   }, [onboardingId, refresh]);
+
+  // A long import can outlive the time limit of the function that runs it. The
+  // server starts a new run only when the previous one is gone.
+  const isTerminal = state ? TERMINAL_STATUSES.has(state.status) : false;
+  useEffect(() => {
+    if (!onboardingId || isTerminal) return;
+    const resume = () =>
+      fetch(`/api/onboarding/imports/${onboardingId}/resume`, { method: 'POST' }).catch((err) =>
+        console.warn('[onboarding] resume failed', err),
+      );
+    resume();
+    const interval = setInterval(resume, RESUME_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [onboardingId, isTerminal]);
 
   async function handleAccept() {
     setManualStep('drop');
@@ -187,10 +194,12 @@ export default function OnboardingImportClient({
     setSkipBusy(true);
     setError(null);
     try {
-      await fetch(`/api/onboarding/imports/${onboardingId}/skip`, { method: 'POST' });
+      const res = await fetch(`/api/onboarding/imports/${onboardingId}/skip`, { method: 'POST' });
+      if (!res.ok) throw new Error(`skip answered ${res.status}`);
       exitToHomeOrInvite();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      console.error('[onboarding] cancel failed', err);
+      messagePopup.getState().error("Non sono riuscito ad annullare l'importazione. Riprova.");
       setSkipBusy(false);
     }
   }
@@ -226,7 +235,6 @@ export default function OnboardingImportClient({
   // Derive the rendered step from current state. The booking-invite step,
   // when active, supersedes everything else — once the visitor has reached
   // it, going "back" doesn't make sense (the import is already finalized).
-  const isTerminal = state ? TERMINAL_STATUSES.has(state.status) : false;
   const renderedStep:
     | 'invitation'
     | 'drop'

@@ -50,8 +50,10 @@ export const useOrdersStore = create<OrdersState>((set) => ({
   },
 
   deleteOrder: async (id) => {
-    const { error } = await supabase.from('orders').delete().eq('id', id);
-    if (error) throw new Error('Impossibile eliminare l\'ordine.');
+    // A delete the role isn't allowed to make returns no rows and no error.
+    const { data, error } = await supabase.from('orders').delete().eq('id', id).select('id');
+    if (error || data.length === 0) throw new Error('Impossibile eliminare l\'ordine.');
+    set((s) => ({ orders: s.orders.filter((row) => row.id !== id) }));
   },
 
   deleteAllOrders: async () => {

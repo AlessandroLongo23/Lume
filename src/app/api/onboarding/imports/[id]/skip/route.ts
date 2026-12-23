@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
 import { isOwner } from '@/lib/auth/roles';
+import { OPEN_JOB_STATUSES } from '@/lib/imports/core/importRun';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 /**
@@ -11,6 +12,11 @@ import { createAdminClient } from '@/lib/supabase/admin';
  * onboarding_dismissed_at so the resolveWorkspace gate stops redirecting
  * the owner here. The "Importa i tuoi dati" sidebar entry can still bring
  * them back if they change their mind.
+ *
+ * Also cancels a running import. The run re-reads the parent before each file
+ * and each job before each batch of rows, so it stops there; the rows already
+ * added stay. Every write of the run is conditional, so it cannot bring the
+ * import back to 'completed'.
  */
 export async function POST(
   _request: NextRequest,
@@ -28,7 +34,7 @@ export async function POST(
 
     const { data: parent } = await admin
       .from('onboarding_imports')
-      .select('id, salon_id, status')
+      .select('id, salon_id')
       .eq('id', id)
       .maybeSingle();
     if (!parent) {
@@ -39,10 +45,21 @@ export async function POST(
     }
 
     const now = new Date().toISOString();
-    await admin
+    // An import that finished before the cancel arrived stays finished.
+    const { error: skipError } = await admin
       .from('onboarding_imports')
       .update({ status: 'skipped', completed_at: now })
-      .eq('id', id);
+      .eq('id', id)
+      .not('status', 'in', '(completed,failed)');
+    if (skipError) throw new Error(skipError.message);
+
+    // After the parent: a run that finds its file cancelled must not take another.
+    const { error: jobsError } = await admin
+      .from('import_jobs')
+      .update({ status: 'cancelled', completed_at: now })
+      .eq('onboarding_id', id)
+      .in('status', OPEN_JOB_STATUSES);
+    if (jobsError) throw new Error(jobsError.message);
 
     await admin
       .from('salons')

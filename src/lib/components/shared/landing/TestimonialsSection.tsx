@@ -25,9 +25,9 @@ function reviewToTestimonial(r: ReviewWithAuthor): Testimonial {
 
 const HTML_DETECTOR = /^\s*<[a-z!]/i;
 
-// Reviews stored pre-rich-text are plain strings; new ones are HTML already
-// sanitized by /api/reviews. We trust the server's sanitation on read and
-// render directly to avoid pulling sanitize-html into the landing bundle.
+// Reviews stored pre-rich-text are plain strings; new ones are HTML. GET
+// /api/reviews sanitizes every message it returns, so it is rendered directly
+// and sanitize-html stays out of the landing bundle.
 const QUOTE_RICH_CLASSES =
   'text-[length:var(--lp-text-body)] text-[var(--lume-text)] leading-relaxed break-words ' +
   '[&_p]:m-0 [&_p+p]:mt-2 ' +

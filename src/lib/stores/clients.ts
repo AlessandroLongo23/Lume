@@ -130,6 +130,7 @@ export const useClientsStore = create<ClientsState>((set) => ({
     });
     const result = await response.json();
     if (!result.success) throw new Error(result.error);
+    set((s) => ({ clients: s.clients.filter((row) => row.id !== clientId) }));
   },
 
   deleteAllClients: async () => {

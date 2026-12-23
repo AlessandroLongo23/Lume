@@ -3,6 +3,8 @@ import { startOfDay } from 'date-fns';
 import { useClientsStore } from '@/lib/stores/clients';
 import { useFicheServicesStore } from '@/lib/stores/fiche_services';
 import { useFicheProductsStore } from '@/lib/stores/fiche_products';
+import { useCouponsStore } from '@/lib/stores/coupons';
+import { amountDue, sumLines } from '@/lib/utils/fiche-total';
 import { FicheStatus } from './ficheStatus';
 import type { FicheService } from './FicheService';
 import type { FicheProduct } from './FicheProduct';
@@ -14,18 +16,21 @@ export enum FicheBucket {
   PRENOTATA = 'prenotata',
   ARRETRATA = 'arretrata',
   CONCLUSA = 'conclusa',
+  ANNULLATA = 'annullata',
 }
 
 export const FICHE_BUCKET_LABELS: Record<FicheBucket, string> = {
   [FicheBucket.PRENOTATA]: 'Prenotata',
   [FicheBucket.ARRETRATA]: 'Arretrata',
   [FicheBucket.CONCLUSA]: 'Conclusa',
+  [FicheBucket.ANNULLATA]: 'Annullata',
 };
 
 // A fiche becomes *arretrata* only on the day after its scheduled date,
 // so an in-progress visit doesn't flicker into the overdue bucket.
 export function getFicheBucket(fiche: { datetime: Date | string; status: FicheStatus }): FicheBucket {
   if (fiche.status === FicheStatus.COMPLETED) return FicheBucket.CONCLUSA;
+  if (fiche.status === FicheStatus.CANCELLED) return FicheBucket.ANNULLATA;
   const today = startOfDay(new Date());
   const ficheDay = startOfDay(new Date(fiche.datetime));
   return ficheDay < today ? FicheBucket.ARRETRATA : FicheBucket.PRENOTATA;
@@ -94,20 +99,15 @@ export class Fiche {
   }
 
   getSubtotal(): number {
-    const servicesTotal = this.getFicheServices().reduce((sum, fs) => sum + fs.final_price, 0);
-    const productsTotal = this.getFicheProducts().reduce(
-      (sum: number, fp: FicheProduct) => sum + fp.final_price,
-      0
-    );
-    return servicesTotal + productsTotal;
+    return sumLines(this.getFicheServices(), this.getFicheProducts());
   }
 
+  /** What the client pays: the agreed total (or the sum of the lines) minus the coupons used. */
   getTotal(): number {
-    return this.total_override ?? this.getSubtotal();
-  }
-
-  hasDiscount(): boolean {
-    return this.total_override !== null && this.total_override < this.getSubtotal();
+    const coupons = useCouponsStore
+      .getState()
+      .redemptions.reduce((sum, r) => (r.fiche_id === this.id ? sum + r.amount_applied : sum), 0);
+    return amountDue(this.getSubtotal(), this.total_override, coupons);
   }
 
   getBucket(): FicheBucket {

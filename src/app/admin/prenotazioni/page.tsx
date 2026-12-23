@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { it } from 'date-fns/locale';
 import { Check, X, Loader2, ArrowRight } from 'lucide-react';
@@ -29,28 +29,8 @@ const TAB_LABELS: Record<Tab, string> = {
 export default function PrenotazioniPage() {
   const fiches = useFichesStore((s) => s.fiches);
   const fichesLoading = useFichesStore((s) => s.isLoading);
-  const fetchFiches = useFichesStore((s) => s.fetchFiches);
-
-  const ficheServices = useFicheServicesStore((s) => s.fiche_services);
-  const fetchFicheServices = useFicheServicesStore((s) => s.fetchFicheServices);
-
-  const clients = useClientsStore((s) => s.clients);
-  const fetchClients = useClientsStore((s) => s.fetchClients);
-
-  const operators = useOperatorsStore((s) => s.operators);
-  const fetchOperators = useOperatorsStore((s) => s.fetchOperators);
 
   const [tab, setTab] = useState<Tab>('pending');
-
-  useEffect(() => {
-    if (fiches.length === 0 && !fichesLoading) fetchFiches();
-    if (ficheServices.length === 0) fetchFicheServices();
-    if (clients.length === 0) fetchClients();
-    if (operators.length === 0) fetchOperators();
-  }, [
-    fiches.length, fichesLoading, ficheServices.length, clients.length, operators.length,
-    fetchFiches, fetchFicheServices, fetchClients, fetchOperators,
-  ]);
 
   // Only online-source fiches feature in this inbox. Manual fiches stay
   // visible in /admin/fiches and /admin/calendario as before.

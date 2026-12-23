@@ -7,7 +7,6 @@ import { Field } from '@/lib/components/shared/ui/forms/Field';
 import { FormInput } from '@/lib/components/shared/ui/forms/FormInput';
 import { PhoneNumber } from '@/lib/components/shared/ui/forms/PhoneNumber';
 import { TextArea } from '@/lib/components/shared/ui/forms/TextArea';
-import { supabase } from '@/lib/supabase/client';
 import type { BookingIdentity } from '@/lib/booking/publicTypes';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -23,24 +22,27 @@ function shouldRequireEmail(
 }
 
 export function IdentityForm({
-  salonId,
+  slug,
   accessMode,
   guestEmailRequired,
   requireApproval,
+  initial,
   onSubmit,
 }: {
-  salonId: string;
+  slug: string;
   accessMode: 'public' | 'clients_only' | 'selected';
   guestEmailRequired: boolean;
   requireApproval: boolean;
+  /** What the visitor already typed, when they come back to change the time. */
+  initial: BookingIdentity | null;
   onSubmit: (identity: BookingIdentity) => void;
 }) {
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [phonePrefix, setPhonePrefix] = useState('+39');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [note, setNote] = useState('');
+  const [firstName, setFirstName] = useState(initial?.first_name ?? '');
+  const [lastName, setLastName] = useState(initial?.last_name ?? '');
+  const [phonePrefix, setPhonePrefix] = useState(initial?.phone_prefix ?? '+39');
+  const [phone, setPhone] = useState(initial?.phone ?? '');
+  const [email, setEmail] = useState(initial?.email ?? '');
+  const [note, setNote] = useState(initial?.note ?? '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -70,26 +72,32 @@ export function IdentityForm({
     const cleanPhone = phone.replace(/\s/g, '');
     const cleanEmail = email.trim() || null;
 
-    // Pre-check the whitelist in selected mode so the visitor gets feedback
-    // before having to confirm. The RPC re-checks server-side regardless.
-    if (accessMode === 'selected') {
+    // Tell visitors the salon does not accept before they get to the summary.
+    // The booking itself is checked again on the server.
+    if (accessMode !== 'public') {
       setSubmitting(true);
       try {
-        const { data, error: rpcError } = await supabase.rpc('is_client_allowed_to_book', {
-          p_salon_id: salonId,
-          p_phone: cleanPhone,
-          p_email: cleanEmail,
+        const res = await fetch('/api/public/bookings/access', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slug, phone: cleanPhone, email: cleanEmail }),
         });
-        if (rpcError) {
-          setError('Impossibile verificare l\'accesso. Riprova.');
+        const json = (await res.json()) as
+          | { success: true; allowed: boolean }
+          | { success: false; error: string };
+        if (!json.success) {
+          setError(json.error);
           return;
         }
-        if (!data) {
+        if (!json.allowed) {
           setError(
             'Il tuo contatto non risulta tra quelli abilitati alle prenotazioni online. Contatta il salone per assistenza.',
           );
           return;
         }
+      } catch {
+        setError("Impossibile verificare l'accesso. Controlla la connessione e riprova.");
+        return;
       } finally {
         setSubmitting(false);
       }
@@ -137,8 +145,7 @@ export function IdentityForm({
             id={id}
             prefixCode={phonePrefix}
             phoneNumber={phone}
-            onPrefixChange={setPhonePrefix}
-            onPhoneChange={setPhone}
+            onChange={(prefix, number) => { setPhonePrefix(prefix); setPhone(number); }}
           />
         )}
       </Field>

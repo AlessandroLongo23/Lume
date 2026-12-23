@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
+import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
 import { getStripe } from '@/lib/stripe/client';
 import { canManageSalon } from '@/lib/auth/roles';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -27,22 +28,11 @@ function toStripeFeedback(reason: string | null): 'too_expensive' | 'missing_fea
 
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createServerClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      return NextResponse.json({ error: 'Non autenticato' }, { status: 401 });
+    const caller = await getCallerProfile(await createServerClient());
+    if (!caller || !canManageSalon(caller.role)) {
+      return NextResponse.json({ error: 'Solo il titolare può annullare l\'abbonamento.' }, { status: 403 });
     }
-
     const supabaseAdmin = createAdminClient();
-    const { data: profile } = await supabaseAdmin
-      .from('profiles')
-      .select('salon_id, role')
-      .eq('id', user.id)
-      .single();
-
-    if (!profile || !profile.salon_id || !canManageSalon(profile.role)) {
-      return NextResponse.json({ error: 'Solo il proprietario può annullare l\'abbonamento.' }, { status: 403 });
-    }
 
     const body = await request.json().catch(() => ({}));
     const reasonRaw = typeof body?.reason === 'string' ? body.reason : null;
@@ -54,7 +44,7 @@ export async function POST(request: NextRequest) {
     const { data: salon } = await supabaseAdmin
       .from('salons')
       .select('stripe_subscription_id')
-      .eq('id', profile.salon_id)
+      .eq('id', caller.salon_id)
       .single();
 
     if (!salon?.stripe_subscription_id) {
@@ -77,7 +67,7 @@ export async function POST(request: NextRequest) {
     await supabaseAdmin
       .from('subscription_cancellations')
       .insert({
-        salon_id: profile.salon_id,
+        salon_id: caller.salon_id,
         reason,
         comment,
         cancel_at: cancelAt,

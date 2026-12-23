@@ -141,7 +141,9 @@ export function ComuneAutocomplete({ value, onChange, label }: ComuneAutocomplet
       e.preventDefault();
       const c = matches[highlighted];
       if (c) select(c);
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' && open && query.trim()) {
+      // Close the list only: a surrounding Modal listens on window too.
+      e.stopPropagation();
       setOpen(false);
     }
   };

@@ -17,8 +17,6 @@ export interface SalonEmailNotifications {
   reply_to?: string;
   /** `whatsapp`: send on WhatsApp to clients who opted in; email otherwise. */
   appointment_reminder?: { enabled: boolean; hours_before: number; whatsapp?: boolean };
-  birthday_wishes?: { enabled: boolean };
-  fiche_by_email?: { enabled: boolean };
 }
 
 /** Online booking access policy.

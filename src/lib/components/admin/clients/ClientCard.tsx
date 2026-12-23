@@ -16,6 +16,7 @@ import { FACTORY_PREFERENCES } from '@/lib/const/factory-defaults';
 import { IncompleteContactBadge } from './IncompleteContactBadge';
 import { BirthdayBadge } from './BirthdayBadge';
 import styles from './ClientCard.module.css';
+import { useClientPhoto } from '@/lib/hooks/useClientPhoto';
 
 interface ClientCardProps {
   client: Client;
@@ -46,6 +47,7 @@ export function ClientCard({ client, onArchive, onRestore, showArchived = false 
   const created = client.created_at;
   const initials = `${client.firstName?.[0] ?? ''}${client.lastName?.[0] ?? ''}`.toUpperCase();
   const fullName = `${client.firstName} ${client.lastName}`.trim();
+  const photo = useClientPhoto(client.photoUrl);
   const hasPhone = Boolean(client.phonePrefix && client.phoneNumber);
 
   const sinceCreated = daysSince(created);
@@ -85,9 +87,9 @@ export function ClientCard({ client, onArchive, onRestore, showArchived = false 
           aria-hidden="true"
           style={tint}
         >
-          {client.photoUrl ? (
+          {photo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={client.photoUrl} alt="" className={styles.avatarImg} />
+            <img src={photo} alt="" className={styles.avatarImg} />
           ) : (
             <span className={styles.initials}>{initials || '·'}</span>
           )}
@@ -125,7 +127,7 @@ export function ClientCard({ client, onArchive, onRestore, showArchived = false 
             onClick={stopCardActivation}
             onKeyDown={stopCardActivation}
           >
-            {client.phonePrefix} {client.phoneNumber}
+            {client.getPhoneNumber()}
           </TextLink>
         )}
         {client.email && (

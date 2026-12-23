@@ -1,6 +1,5 @@
 import 'server-only';
-import * as XLSX from 'xlsx';
-import { parseSingleSheet } from './parseFile';
+import { parseSheet, readWorkbook } from './parseFile';
 import type { ParsedFile } from './parseFile';
 
 export interface WorkbookSheet {
@@ -11,7 +10,7 @@ export interface WorkbookSheet {
 
 /**
  * Reads a multi-sheet Excel workbook and returns one `ParsedFile` per sheet.
- * Empty sheets are dropped — they're not worth a child import_jobs row.
+ * Empty sheets are dropped: they're not worth a child import_jobs row.
  *
  * Onboarding uploads typically include one workbook with several tabs (e.g.
  * Clienti / Operatori / Servizi / Appuntamenti). Each sheet becomes its own
@@ -19,12 +18,11 @@ export interface WorkbookSheet {
  * independently.
  */
 export function splitWorkbook(buffer: ArrayBuffer): WorkbookSheet[] {
-  const wb = XLSX.read(buffer, { type: 'array', cellDates: false });
+  const wb = readWorkbook(buffer);
   const out: WorkbookSheet[] = [];
   for (const sheetName of wb.SheetNames) {
-    const sheet = wb.Sheets[sheetName];
-    if (!sheet) continue;
-    const parsed = parseSingleSheet(sheet);
+    if (!wb.Sheets[sheetName]) continue;
+    const parsed = parseSheet(wb, sheetName);
     if (parsed.rows.length === 0) continue;
     out.push({ sheetName, parsed });
   }
@@ -35,10 +33,4 @@ export function splitWorkbook(buffer: ArrayBuffer): WorkbookSheet[] {
 export function isWorkbook(filename: string): boolean {
   const ext = filename.toLowerCase().split('.').pop();
   return ext === 'xlsx' || ext === 'xls';
-}
-
-/** Returns the sheet names of a workbook without parsing the cell data. */
-export function listSheetNames(buffer: ArrayBuffer): string[] {
-  const wb = XLSX.read(buffer, { type: 'array', bookSheets: true });
-  return [...wb.SheetNames];
 }

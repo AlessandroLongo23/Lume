@@ -164,6 +164,8 @@ export function SessionRunner({ queue: initialQueue }: SessionRunnerProps) {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      // A held key, a browser shortcut (⌘1) or a save in progress must not record an outcome.
+      if (working || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       if (callbackOpen || interestedOpen) {
         if (e.key === 'Escape') {
           setCallbackOpen(false); setInterestedOpen(false);
@@ -180,7 +182,7 @@ export function SessionRunner({ queue: initialQueue }: SessionRunnerProps) {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [advance, back, handleAction, callbackOpen, interestedOpen]);
+  }, [advance, back, handleAction, callbackOpen, interestedOpen, working]);
 
   // Done state
   if (!current || index >= queue.length) {

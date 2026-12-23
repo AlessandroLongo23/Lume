@@ -24,6 +24,9 @@ interface EditOperatorModalProps {
   selectedOperator: Operator | null;
 }
 
+/** The card fields this form edits; the photo is saved on its own by the media route. */
+const FORM_FIELDS = ['firstName', 'lastName', 'email', 'phonePrefix', 'phoneNumber'] as const;
+
 const emptyErrors = () => ({ firstName: '', lastName: '', email: '', phone: '' });
 
 export function EditOperatorModal({ isOpen, onClose, editedOperator, onEditedOperatorChange, selectedOperator }: EditOperatorModalProps) {
@@ -57,12 +60,21 @@ export function EditOperatorModal({ isOpen, onClose, editedOperator, onEditedOpe
     if (Object.values(e).some(Boolean)) return;
 
     try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { password: _pw, ...toUpdate } = editedOperator as any;
-      // The photo is saved on its own by the media route; writing the copy held
-      // by this form would put the previous photo back.
-      const { avatar_url: _avatar, ...fields } = { ...selectedOperator, ...toUpdate };
-      await updateOperator(selectedOperator.id, fields);
+      // Only what was changed here: the rest of the card (photo, hours, archive
+      // state) may have been saved elsewhere while the form was open.
+      const changes: Partial<Record<(typeof FORM_FIELDS)[number], string | null>> = {};
+      for (const key of FORM_FIELDS) {
+        const next = editedOperator[key] || null;
+        if (next !== (selectedOperator[key] || null)) changes[key] = next;
+      }
+      const { firstName, lastName, ...contact } = changes;
+      if (Object.keys(changes).length > 0) {
+        await updateOperator(selectedOperator.id, {
+          ...contact,
+          ...(firstName ? { firstName } : {}),
+          ...(lastName ? { lastName } : {}),
+        });
+      }
       messagePopup.getState().success('Operatore aggiornato con successo!');
       onClose();
     } catch {
@@ -190,8 +202,7 @@ export function EditOperatorModal({ isOpen, onClose, editedOperator, onEditedOpe
                 invalid={invalid}
                 prefixCode={editedOperator.phonePrefix ?? '+39'}
                 phoneNumber={editedOperator.phoneNumber ?? ''}
-                onPrefixChange={(v) => set('phonePrefix', v)}
-                onPhoneChange={(v) => set('phoneNumber', v)}
+                onChange={(phonePrefix, phoneNumber) => onEditedOperatorChange({ ...editedOperator, phonePrefix, phoneNumber })}
                 disabled={linkedToUser}
               />
             )}

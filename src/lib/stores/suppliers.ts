@@ -41,7 +41,9 @@ export const useSuppliersStore = create<SuppliersState>((set) => ({
   },
 
   deleteSupplier: async (id) => {
-    const { error } = await supabase.from('suppliers').delete().eq('id', id);
-    if (error) throw new Error('Impossibile eliminare il fornitore.');
+    // A delete the role isn't allowed to make returns no rows and no error.
+    const { data, error } = await supabase.from('suppliers').delete().eq('id', id).select('id');
+    if (error || data.length === 0) throw new Error('Impossibile eliminare il fornitore.');
+    set((s) => ({ suppliers: s.suppliers.filter((row) => row.id !== id) }));
   },
 }));

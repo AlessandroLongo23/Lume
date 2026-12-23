@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { getCallerProfile } from '@/lib/gateway/getCallerProfile';
 import { canManageSalon } from '@/lib/auth/roles';
-import { sendMembershipInviteEmail } from '@/lib/email/membershipInvite';
-import { randomBytes } from 'crypto';
+import { issueMembershipInvite } from '@/lib/server/membershipInvite';
+import { requestOrigin } from '@/lib/utils/request-origin';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export async function POST(request: NextRequest) {
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
 
     const { data: operator, error: opError } = await supabaseAdmin
       .from('operators')
-      .select('id, email, firstName, lastName, user_id')
+      .select('id, email, firstName, user_id')
       .eq('id', operatorId)
       .eq('salon_id', profile.salon_id)
       .single();
@@ -56,60 +56,19 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    await supabaseAdmin
-      .from('pending_membership_invites')
-      .update({ declined_at: new Date().toISOString() })
-      .eq('salon_id', profile.salon_id)
-      .eq('email', operator.email.toLowerCase())
-      .is('claimed_at', null)
-      .is('declined_at', null);
-
-    const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    const { count } = await supabaseAdmin
-      .from('pending_membership_invites')
-      .select('id', { count: 'exact', head: true })
-      .eq('salon_id', profile.salon_id)
-      .gte('created_at', since);
-
-    if ((count ?? 0) >= 10) {
+    const result = await issueMembershipInvite(supabaseAdmin, {
+      salonId:   profile.salon_id,
+      email:     operator.email,
+      invitedBy: profile.id,
+      firstName: operator.firstName,
+      origin:    requestOrigin(request),
+    });
+    if (result === 'rate_limited') {
       return NextResponse.json(
-        { success: false, error: "Troppe invitazioni in un'ora. Riprova più tardi." },
+        { success: false, error: 'Troppi inviti in un\'ora. Riprova più tardi.' },
         { status: 429 },
       );
     }
-
-    const token = randomBytes(32).toString('base64url');
-
-    const { error: insertError } = await supabaseAdmin
-      .from('pending_membership_invites')
-      .insert({
-        token,
-        salon_id:    profile.salon_id,
-        email:       operator.email.toLowerCase(),
-        target_role: 'operator',
-        invited_by:  profile.id,
-      });
-
-    if (insertError) throw insertError;
-
-    const [salonResult, ownerResult] = await Promise.all([
-      supabaseAdmin.from('salons').select('name').eq('id', profile.salon_id).single(),
-      supabaseAdmin.from('profiles').select('first_name, last_name').eq('id', profile.id).single(),
-    ]);
-
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://app.lumeapp.it';
-    const ownerName = ownerResult.data
-      ? `${ownerResult.data.first_name ?? ''} ${ownerResult.data.last_name ?? ''}`.trim()
-      : 'Il titolare del salone';
-
-    await sendMembershipInviteEmail({
-      toEmail:     operator.email,
-      toFirstName: operator.firstName ?? 'Operatore',
-      ownerName,
-      salonName:   salonResult.data?.name ?? 'il salone',
-      token,
-      baseUrl,
-    });
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -5,7 +5,7 @@ import { Save, Loader2 } from 'lucide-react';
 import { SettingsCard } from './SettingsCard';
 import { SwitchRow } from '@/lib/components/shared/ui/forms/SwitchRow';
 import { Button } from '@/lib/components/shared/ui/Button';
-import { FormInput } from '@/lib/components/shared/ui/forms/FormInput';
+import { NumberInput } from '@/lib/components/shared/ui/forms/NumberInput';
 import { ToggleButton } from '@/lib/components/shared/ui/ToggleButton';
 import { useSalonSettingsStore } from '@/lib/stores/salonSettings';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
@@ -92,17 +92,15 @@ export function CalendarioSalonePanel() {
         title="Durata appuntamento predefinita"
         description="Durata iniziale di un nuovo appuntamento creato dal calendario."
       >
-        <FormInput
-          type="number"
+        <NumberInput
           aria-label="Durata appuntamento predefinita in minuti"
           suffix="minuti"
           min={5}
           max={480}
           step={5}
           value={defaultDuration}
-          onChange={(e) => setDefaultDuration(Math.max(5, Math.min(480, Number(e.target.value) || 5)))}
-          fieldClassName="w-36"
-          className="tabular-nums"
+          onChange={(v) => setDefaultDuration(v ?? 5)}
+          className="w-36"
         />
       </SettingsCard>
 

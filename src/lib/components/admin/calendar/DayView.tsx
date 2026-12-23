@@ -1,8 +1,8 @@
 'use client';
 
 import { useCallback, useMemo } from 'react';
-import { isSameDay } from 'date-fns';
 import { useFichesStore } from '@/lib/stores/fiches';
+import { useFicheServicesStore } from '@/lib/stores/fiche_services';
 import { useCalendarStore } from '@/lib/stores/calendar';
 import { useOperatorOrder } from '@/lib/hooks/useOperatorOrder';
 import { TimeGrid } from './TimeGrid';
@@ -14,6 +14,7 @@ import type { Fiche } from '@/lib/types/Fiche';
 import type { OperatorUnavailability } from '@/lib/types/OperatorUnavailability';
 import type { DaySchedule } from '@/lib/utils/operating-hours';
 import { isSlotActive, extendBoundsForRanges } from '@/lib/utils/operating-hours';
+import { groupFichesByDay, isServiceOnDay } from '@/lib/utils/calendar-fiches';
 
 interface DayViewProps {
   selectedDate: Date;
@@ -29,6 +30,7 @@ interface DayViewProps {
 export function DayView({ selectedDate, onSlotSelected, onFicheSelected, onCreateUnavailability, onSelectUnavailability, getScheduleFor, gridBounds }: DayViewProps) {
   const { orderedOperators } = useOperatorOrder();
   const fiches = useFichesStore((s) => s.fiches);
+  const ficheServices = useFicheServicesStore((s) => s.fiche_services);
   const selectedOperatorIds = useCalendarStore((s) => s.selectedOperatorIds);
   const setHoveredTime = useCalendarStore((s) => s.setHoveredTime);
 
@@ -55,20 +57,18 @@ export function DayView({ selectedDate, onSlotSelected, onFicheSelected, onCreat
   );
 
   const dateFiches = useMemo(
-    () => fiches.filter((fiche) => isSameDay(new Date(fiche.datetime), new Date(selectedDate))),
-    [fiches, selectedDate]
+    () => [...groupFichesByDay(fiches, ficheServices, [new Date(selectedDate)]).values()].flat(),
+    [fiches, ficheServices, selectedDate]
   );
 
   // Extend grid so any out-of-hours fiche for this day is fully visible.
   const displayBounds = useMemo(() => {
-    const ranges = dateFiches.flatMap((fiche) =>
-      fiche.getFicheServices().map((fs) => ({
-        start: new Date(fs.start_time),
-        end: new Date(fs.end_time),
-      })),
-    );
+    const shown = new Set(dateFiches.map((f) => f.id));
+    const ranges = ficheServices
+      .filter((fs) => shown.has(fs.fiche_id) && isServiceOnDay(fs, new Date(selectedDate)))
+      .map((fs) => ({ start: new Date(fs.start_time), end: new Date(fs.end_time) }));
     return extendBoundsForRanges(gridBounds, ranges);
-  }, [dateFiches, gridBounds]);
+  }, [dateFiches, ficheServices, selectedDate, gridBounds]);
 
   // Build an operator lookup for the slot renderer
   const operatorMap = useMemo(

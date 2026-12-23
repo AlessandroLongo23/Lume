@@ -59,7 +59,7 @@ function NuovoClienteForm({ showErrors = false }: { showErrors?: boolean }) {
         <FormInput label="Nome" required placeholder="Giulia" value={firstName} onChange={(e) => setFirstName(e.target.value)} error={shown.firstName} />
         <FormInput label="Cognome" required placeholder="Rossi" value={lastName} onChange={(e) => setLastName(e.target.value)} error={shown.lastName} />
         <Field label="Telefono" error={shown.phone} hint="Per i promemoria degli appuntamenti.">
-          {({ id, invalid }) => <PhoneNumber id={id} invalid={invalid} prefixCode={prefix} phoneNumber={phone} onPrefixChange={setPrefix} onPhoneChange={setPhone} />}
+          {({ id, invalid }) => <PhoneNumber id={id} invalid={invalid} prefixCode={prefix} phoneNumber={phone} onChange={(p, n) => { setPrefix(p); setPhone(n); }} />}
         </Field>
         <FormInput label="Email" type="email" icon={<Mail className="size-4" />} placeholder="giulia.rossi@email.it" value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field label="Data di nascita">

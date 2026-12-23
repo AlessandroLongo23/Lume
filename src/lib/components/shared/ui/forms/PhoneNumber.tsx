@@ -3,13 +3,14 @@
 import { useRef } from 'react';
 import { prefixes } from '@/lib/const/prefixes';
 import { cn } from '@/lib/utils';
+import { formatNationalNumber, readPhoneInput } from '@/lib/utils/phone';
 import { Select } from './Select';
 
 interface PhoneNumberProps {
   prefixCode: string;
   phoneNumber: string;
-  onPrefixChange: (code: string) => void;
-  onPhoneChange: (number: string) => void;
+  /** Prefix and number together: a pasted "+41 79…" changes both at once. */
+  onChange: (prefix: string, number: string) => void;
   disabled?: boolean;
   id?: string;
   invalid?: boolean;
@@ -72,8 +73,7 @@ export function PhonePrefixSelect({
 export function PhoneNumber({
   prefixCode,
   phoneNumber,
-  onPrefixChange,
-  onPhoneChange,
+  onChange,
   disabled = false,
   id,
   invalid,
@@ -82,18 +82,11 @@ export function PhoneNumber({
   const inputRef = useRef<HTMLInputElement>(null);
   const selectedPrefix = prefixes.find((p) => p.code === prefixCode) ?? prefixes[0];
 
-  const formatNumber = (val: string) => {
-    const cleaned = val.replace(/\D/g, '');
-    const matches = cleaned.match(selectedPrefix.format);
-    if (!matches) return cleaned;
-    return matches.slice(1).filter(Boolean).join(' ');
-  };
-
   return (
     <div className="flex flex-row gap-2">
       <PhonePrefixSelect
         value={prefixCode}
-        onChange={(code) => { onPrefixChange(code); inputRef.current?.focus(); }}
+        onChange={(code) => { onChange(code, formatNationalNumber(code, phoneNumber)); inputRef.current?.focus(); }}
         disabled={disabled}
         size={size}
       />
@@ -107,7 +100,10 @@ export function PhoneNumber({
         aria-invalid={invalid || undefined}
         className={cn('control flex-1 min-w-0', size === 'lg' ? 'control-lg' : 'control-md')}
         value={phoneNumber}
-        onChange={(e) => onPhoneChange(formatNumber(e.target.value))}
+        onChange={(e) => {
+          const next = readPhoneInput(e.target.value, selectedPrefix.code, phoneNumber);
+          onChange(next.code, next.number);
+        }}
       />
     </div>
   );

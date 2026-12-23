@@ -1,6 +1,7 @@
 export interface FicheServiceDraft {
   id?: string;
-  service_id: string;
+  /** Null on a line whose service was deleted from the list. */
+  service_id: string | null;
   name: string;
   operator_id: string;
   /** Absolute start of this service. Source of truth for its calendar position —
@@ -16,7 +17,8 @@ export interface FicheServiceDraft {
 
 export interface FicheProductDraft {
   id?: string;
-  product_id: string;
+  /** Null on a line whose product was deleted from the catalogue. */
+  product_id: string | null;
   name: string;
   quantity: number;
   list_price: number;

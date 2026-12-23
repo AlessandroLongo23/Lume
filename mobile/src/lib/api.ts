@@ -24,6 +24,8 @@ export type Profile = {
   allow_operator_choice: boolean;
   cancel_window_hours: number;
   public_message: string | null;
+  /** How many days ahead the salon takes bookings. Missing until the database has 2026_12_23_booking_rules.sql. */
+  max_lead_days?: number;
 };
 
 /** salons.operating_hours: one entry per weekday, day 0 = Sunday (Date.getDay()), shifts as "HH:mm". */
@@ -100,12 +102,10 @@ export class ApiError extends Error {
   }
 }
 
-async function api<T>(path: string, init: { method: string; body?: unknown; auth?: boolean }): Promise<T> {
+async function api<T>(path: string, init: { method: string; body?: unknown }): Promise<T> {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
-  if (init.auth !== false) {
-    const { data } = await supabase.auth.getSession();
-    if (data.session) headers.Authorization = `Bearer ${data.session.access_token}`;
-  }
+  const { data } = await supabase.auth.getSession();
+  if (data.session) headers.Authorization = `Bearer ${data.session.access_token}`;
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
@@ -121,8 +121,9 @@ async function api<T>(path: string, init: { method: string; body?: unknown; auth
   return json as T;
 }
 
+/** Sends the current session too, if any: the salon is then added to the account already in use. */
 export const claimInvite = (token: string) =>
-  api<{ token_hash: string; type: 'email' }>('/api/app/claim', { method: 'POST', body: { token }, auth: false });
+  api<{ token_hash: string; type: 'email' }>('/api/app/claim', { method: 'POST', body: { token } });
 
 export const book = (body: { client_id: string; service_id: string; operator_id: string; start_at: string; note?: string }) =>
   api<{ fiche_id: string; status: 'created' | 'pending_approval' }>('/api/app/bookings', { method: 'POST', body });

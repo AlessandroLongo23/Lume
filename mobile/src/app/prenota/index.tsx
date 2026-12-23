@@ -41,7 +41,8 @@ const TITLE: Record<StepId, string> = { servizio: 'Cosa facciamo?', operatore: '
 const stepsFor = (withOperator: boolean): StepId[] =>
   withOperator ? ['servizio', 'operatore', 'giorno', 'ora', 'riepilogo'] : ['servizio', 'giorno', 'ora', 'riepilogo'];
 
-const HORIZON = 60;
+/** The salon's own limit comes with the profile; this is the database's default. */
+const DEFAULT_LEAD_DAYS = 60;
 const iso = (d: Date) => format(d, 'yyyy-MM-dd');
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -55,6 +56,8 @@ export default function Prenota() {
   const salonId = profile?.salon_id;
 
   const [services, setServices] = useState<CatalogService[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState('');
   const [step, setStep] = useState<StepId>('servizio');
   const [dir, setDir] = useState<1 | -1>(1);
@@ -79,7 +82,8 @@ export default function Prenota() {
 
   // ─── Days ───────────────────────────────────────────────────────────────
   const first = useMemo(() => startOfDay(new Date()), []);
-  const last = useMemo(() => addDays(first, HORIZON - 1), [first]);
+  const leadDays = profile?.max_lead_days ?? DEFAULT_LEAD_DAYS;
+  const last = useMemo(() => addDays(first, leadDays), [first, leadDays]);
   const isOff = useMemo(() => {
     const hours = profile?.operating_hours;
     return (d: Date) => {
@@ -102,7 +106,8 @@ export default function Prenota() {
   useEffect(() => {
     if (!salonId) return;
     fetchClosures(salonId).then(setClosures).catch(() => setClosures([]));
-    catalog(salonId).then((c) => {
+    // Read afresh on a retry: the first answer was an error.
+    catalog(salonId, attempt > 0).then((c) => {
       const bookable = c.services.filter((s) => s.bookable);
       setServices(bookable);
       // From a service page or "Prenota di nuovo": start past the service step.
@@ -117,8 +122,8 @@ export default function Prenota() {
             setStep(stepsFor(withOperator(list))[1]);
           });
       }
-    });
-  }, [salonId]); // eslint-disable-line react-hooks/exhaustive-deps
+    }).catch(() => setLoadFailed(true));
+  }, [salonId, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const key = `${serviceId}|${day}|${operatorId ?? 'any'}|${nonce}`;
   const current = result?.key === key ? result : null;
@@ -228,6 +233,26 @@ export default function Prenota() {
     );
   }
 
+  if (!services && loadFailed) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.bg }}>
+        <EmptyState
+          icon={Store}
+          title="Servizi non disponibili"
+          body="Controlla la connessione e riprova."
+          action={
+            <Button
+              title="Riprova"
+              onPress={() => {
+                setLoadFailed(false);
+                setAttempt((n) => n + 1);
+              }}
+            />
+          }
+        />
+      </View>
+    );
+  }
   if (!services) return <ActivityIndicator color={colors.textMuted} style={{ flex: 1, backgroundColor: colors.bg }} />;
 
   return (

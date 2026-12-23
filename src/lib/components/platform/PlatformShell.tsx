@@ -23,6 +23,7 @@ import {
   type BasicCommandItem,
 } from '@/lib/components/shell/BasicCommandMenu';
 import { CommandMenuTrigger } from '@/lib/components/shell/CommandMenuTrigger';
+import { clearRecents } from '@/lib/components/shell/commandMenu/recents';
 import { ThemeToggle } from '@/lib/components/shared/ui/theme/ThemeToggle';
 import { FullscreenToggle } from '@/lib/components/shared/ui/FullscreenToggle';
 import { LumeLogo } from '@/lib/components/shared/ui/LumeLogo';
@@ -137,6 +138,7 @@ export function PlatformShell({ firstName, lastName, email, children }: Platform
         try {
           await fetch('/auth/logout', { method: 'POST' });
         } finally {
+          clearRecents();
           window.location.href = '/';
         }
       },

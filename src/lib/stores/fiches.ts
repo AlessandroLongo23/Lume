@@ -1,15 +1,11 @@
 import { create } from 'zustand';
-import { capture } from '@/lib/posthog/analytics';
 import { supabase } from '@/lib/supabase/client';
 import { fetchAllPages } from '@/lib/supabase/paginate';
 import { Fiche } from '@/lib/types/Fiche';
-import { FicheStatus } from '@/lib/types/ficheStatus';
-import type { FichePaymentMethod } from '@/lib/types/fichePaymentMethod';
-import { useWorkspaceStore } from '@/lib/stores/workspace';
 import { updateFicheWithAudit } from '@/lib/actions/fiches';
 import { callServerAction } from '@/lib/utils/serverAction';
 import { initialLoadedFrom } from '@/lib/stores/ficheWindowStart';
-import type { Json, TablesInsert, TablesUpdate } from '@/lib/supabase/types';
+import type { Json, TablesUpdate } from '@/lib/supabase/types';
 
 const PENDING_TTL_MS = 1500; // covers the 300ms realtime debounce + roundtrip
 
@@ -27,11 +23,6 @@ const FICHE_EDITABLE_FIELDS = [
 ] as const;
 type FicheEditableField = (typeof FICHE_EDITABLE_FIELDS)[number];
 
-export interface PaymentSplit {
-  method: FichePaymentMethod;
-  amount: number;
-}
-
 interface FichesState {
   fiches: Fiche[];
   isLoading: boolean;
@@ -47,25 +38,13 @@ interface FichesState {
   fetchFiches: () => Promise<void>;
   /** Loads the fiches between `from` and `loadedFrom` if not loaded yet (calendar, fiche list). */
   ensureLoadedFrom: (from: Date) => Promise<void>;
-  addFiche: (fiche: Omit<TablesInsert<'fiches'>, 'salon_id'>) => Promise<Fiche>;
   updateFiche: (
     ficheId: string,
     updatedFiche: Pick<TablesUpdate<'fiches'>, FicheEditableField>,
     reason?: string | null,
   ) => Promise<Fiche>;
-  deleteFiche: (ficheId: string) => Promise<void>;
   deleteAllFiches: () => Promise<void>;
   setSelectedFiche: (fiche: Fiche | null) => void;
-  /** `revenueDate` (yyyy-mm-dd) books the revenue on that day instead of the
-   *  appointment day; omit it to keep the appointment day. `receiptIssued`
-   *  records whether the salon issued the fiscal receipt on its register. */
-  closeFiche: (
-    ficheId: string,
-    salonId: string,
-    payments: PaymentSplit[],
-    revenueDate?: string | null,
-    receiptIssued?: boolean,
-  ) => Promise<void>;
 }
 
 let olderInFlight = 0;
@@ -89,6 +68,7 @@ export const useFichesStore = create<FichesState>((set, get) => ({
           .select('*')
           .gte('datetime', since.toISOString())
           .order('datetime', { ascending: true })
+          .order('id', { ascending: true })
           .range(from, to),
     );
     if (error) {
@@ -117,6 +97,7 @@ export const useFichesStore = create<FichesState>((set, get) => ({
           .gte('datetime', from.toISOString())
           .lt('datetime', until.toISOString())
           .order('datetime', { ascending: true })
+          .order('id', { ascending: true })
           .range(a, b),
     );
     olderInFlight--;
@@ -136,17 +117,6 @@ export const useFichesStore = create<FichesState>((set, get) => ({
         isLoadingOlder: olderInFlight > 0,
       };
     });
-  },
-
-  addFiche: async (fiche) => {
-    const activeSalonId = useWorkspaceStore.getState().activeSalonId;
-    if (!activeSalonId) throw new Error('Nessun salone attivo selezionato.');
-    const { data, error } = await supabase.from('fiches').insert([{ ...fiche, salon_id: activeSalonId }]).select().single();
-    if (error) throw new Error('Impossibile aggiungere la fiche.');
-    const newFiche = new Fiche(data);
-    set((s) => ({ fiches: [...s.fiches, newFiche] }));
-    capture('fiche_created', { fiche_id: newFiche.id });
-    return newFiche;
   },
 
   updateFiche: async (ficheId, updatedFiche, reason) => {
@@ -190,14 +160,6 @@ export const useFichesStore = create<FichesState>((set, get) => ({
     return updated;
   },
 
-  deleteFiche: async (ficheId) => {
-    const { error: fsError } = await supabase.from('fiche_services').delete().eq('fiche_id', ficheId);
-    if (fsError) throw new Error('Impossibile eliminare i servizi della fiche.');
-    const { error } = await supabase.from('fiches').delete().eq('id', ficheId);
-    if (error) throw new Error('Impossibile eliminare la fiche.');
-    set((s) => ({ fiches: s.fiches.filter((f) => f.id !== ficheId) }));
-  },
-
   deleteAllFiches: async () => {
     const response = await fetch('/api/admin/delete-all', {
       method: 'POST',
@@ -210,46 +172,4 @@ export const useFichesStore = create<FichesState>((set, get) => ({
   },
 
   setSelectedFiche: (fiche) => set({ selectedFiche: fiche }),
-
-  closeFiche: async (ficheId, salonId, payments, revenueDate = null, receiptIssued = false) => {
-    const previousStatus = useFichesStore.getState().fiches.find((f) => f.id === ficheId)?.status;
-
-    // Step 1: mark fiche as completed via the audit-aware RPC so the
-    // created → completed transition lands in fiche_edits. updateFiche
-    // also handles the optimistic local-state update and pendingMutationIds.
-    try {
-      await useFichesStore.getState().updateFiche(ficheId, {
-        status: FicheStatus.COMPLETED,
-        revenue_date: revenueDate,
-        receipt_issued: receiptIssued,
-      });
-    } catch {
-      throw new Error('Impossibile aggiornare lo stato della fiche.');
-    }
-
-    // Step 2: insert payment rows — rollback if this fails
-    const rows = payments.map((p) => ({
-      fiche_id: ficheId,
-      salon_id: salonId,
-      method: p.method,
-      amount: p.amount,
-    }));
-    const { error: payErr } = await supabase.from('fiche_payments').insert(rows);
-    if (payErr) {
-      // Rollback: restore previous status. Routed through the RPC too so
-      // the rollback is itself audited (a second fiche_edits row showing
-      // completed → previousStatus). Best-effort: ignore failure here.
-      if (previousStatus) {
-        try {
-          await useFichesStore.getState().updateFiche(ficheId, { status: previousStatus, revenue_date: null, receipt_issued: null });
-        } catch {
-          // Surface to the original throw below; nothing else to do.
-        }
-      }
-      throw new Error('Impossibile registrare il pagamento. Stato della fiche ripristinato.');
-    }
-
-    // Local fiches state already updated by updateFiche above; fiche_payments
-    // will be synced via realtime subscription in StoreInitializer.
-  },
 }));

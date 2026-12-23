@@ -151,8 +151,8 @@ export default function MagazzinoPage() {
         count={products.length}
         cascadeNotice={
           <>
-            Verranno rimossi anche dagli ordini, dalle fiche e dai servizi che li utilizzano.
-            Lo storico dei prezzi e dei movimenti di magazzino andrà perso.
+            Le vendite già registrate nelle fiche restano, con nome e prezzo. I prodotti
+            vengono tolti dagli <strong>ordini ai fornitori</strong> e dai servizi che li utilizzano.
           </>
         }
         onConfirm={deleteAllProducts}
@@ -220,7 +220,8 @@ export default function MagazzinoPage() {
 
         {/* Tab content */}
         {activeTab === 'prodotti' && (
-          isProductsLoading ? (
+          // Skeleton on the first load only: a realtime refetch must not unmount the list and its filters.
+          isProductsLoading && products.length === 0 ? (
             <TableSkeleton />
           ) : (
             <ProductsTab

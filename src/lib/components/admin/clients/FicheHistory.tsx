@@ -13,6 +13,7 @@ import { tableClass, thClass, trClass, tdClass, cellNumClass, CellEmpty } from '
 import { StatusDot } from '@/lib/components/shared/ui/StatusDot';
 import type { FicheStatus } from '@/lib/types/ficheStatus';
 import { formatCurrency } from '@/lib/utils/format';
+import { amountDue } from '@/lib/utils/fiche-total';
 
 interface FicheHistoryProps {
   clientId: string;
@@ -26,6 +27,7 @@ interface RawFicheRow {
   total_override: number | null;
   fiche_services: { name: string | null; final_price: number | null }[];
   fiche_products: { final_price: number | null; quantity: number | null }[];
+  coupon_redemptions: { amount_applied: number }[];
 }
 
 interface HistoryEntry {
@@ -51,7 +53,11 @@ function toEntry(row: RawFicheRow): HistoryEntry {
     datetime: new Date(row.datetime),
     bucket: getFicheBucket({ datetime: row.datetime, status: row.status }),
     services,
-    total: row.total_override ?? servicesTotal + productsTotal,
+    total: amountDue(
+      servicesTotal + productsTotal,
+      row.total_override,
+      row.coupon_redemptions.reduce((sum, r) => sum + r.amount_applied, 0),
+    ),
   };
 }
 
@@ -79,7 +85,7 @@ export function FicheHistory({ clientId }: FicheHistoryProps) {
           // legacy `fish_services_fish_id_fkey` duplicate), so the embed must
           // name the constraint or PostgREST returns 300 Multiple Choices.
           .select(
-            'id, datetime, status, total_override, fiche_services!fiche_services_fiche_id_fkey(name, final_price), fiche_products(final_price, quantity)',
+            'id, datetime, status, total_override, fiche_services!fiche_services_fiche_id_fkey(name, final_price), fiche_products(final_price, quantity), coupon_redemptions(amount_applied)',
           )
           .eq('client_id', clientId)
           .order('datetime', { ascending: false })

@@ -14,6 +14,7 @@ import {
 import { X, Trash2, Plane, ArchiveRestore, NotebookText, Globe, GlobeLock } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useClientsStore } from '@/lib/stores/clients';
+import { refetchClientRows } from '@/lib/stores/refetchClientRows';
 import { useSalonSettingsStore } from '@/lib/stores/salonSettings';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
 import { useClientRatingsStore } from '@/lib/stores/client_ratings';
@@ -22,15 +23,16 @@ import { usePreferencesStore } from '@/lib/stores/preferences';
 import { Client } from '@/lib/types/Client';
 import { formatCurrency } from '@/lib/utils/format';
 import { daysUntilBirthday } from '@/lib/utils/date';
+import { filterPeople } from '@/lib/utils/personSearch';
 import { colorForClient } from '@/lib/utils/clientColor';
 import { FACTORY_PREFERENCES } from '@/lib/const/factory-defaults';
 import { FacetedFilter } from '@/lib/components/admin/table/FacetedFilter';
 import { ColumnPicker } from '@/lib/components/admin/table/ColumnPicker';
 import { Pagination } from '@/lib/components/admin/table/Pagination';
 import { ExportMenu } from '@/lib/components/shared/ui/ExportMenu';
-import type { ExportColumn } from '@/lib/utils/tableExport';
 import { useTableColumnPrefs } from '@/lib/hooks/useTableColumnPrefs';
 import { useFitPageSize } from '@/lib/hooks/useFitPageSize';
+import { clientExportColumns } from './clientExportColumns';
 import { ClientRatingBadge } from './ClientRatingBadge';
 import { IncompleteContactBadge } from './IncompleteContactBadge';
 import { BirthdayBadge } from './BirthdayBadge';
@@ -107,16 +109,7 @@ export function ClientsTable({ clients, showArchived = false }: ClientsTableProp
   const filteredData = useMemo(() => {
     let data = clients;
     if (selectedGenders.length > 0) data = data.filter((c) => c.gender !== null && selectedGenders.includes(c.gender));
-    if (globalFilter.trim()) {
-      const q = globalFilter.toLowerCase();
-      data = data.filter((c) =>
-        c.firstName.toLowerCase().includes(q) ||
-        c.lastName.toLowerCase().includes(q) ||
-        (c.email ?? '').toLowerCase().includes(q) ||
-        `${c.phonePrefix ?? ''} ${c.phoneNumber ?? ''}`.toLowerCase().includes(q)
-      );
-    }
-    return data;
+    return filterPeople(data, globalFilter);
   }, [clients, selectedGenders, globalFilter]);
 
   // Clamp the active page if the dataset shrinks past it (filter, viewport, delete).
@@ -227,7 +220,7 @@ export function ClientsTable({ clients, showArchived = false }: ClientsTableProp
               rel="noopener noreferrer"
               className="text-inherit tabular-nums text-compact"
             >
-              {phonePrefix} {phoneNumber}
+              {row.original.getPhoneNumber()}
             </TextLink>
           );
         },
@@ -371,29 +364,8 @@ export function ClientsTable({ clients, showArchived = false }: ClientsTableProp
   const { columnVisibility, columnOrder, setColumnVisibility, setColumnOrder } =
     useTableColumnPrefs('clients', columns);
 
-  // Export descriptors — flat primitives, separate from the React/TanStack
-  // column defs because the rendered cells contain badges, icons and links.
-  const exportColumns: ExportColumn<Client>[] = useMemo(
-    () => [
-      { label: 'Nome', accessor: (c) => c.firstName },
-      { label: 'Cognome', accessor: (c) => c.lastName },
-      { label: 'Email', accessor: (c) => c.email },
-      { label: 'Prefisso', accessor: (c) => c.phonePrefix },
-      { label: 'Telefono', accessor: (c) => c.phoneNumber },
-      { label: 'Genere', accessor: (c) => (c.gender === 'M' ? 'Uomo' : c.gender === 'F' ? 'Donna' : '') },
-      { label: 'Data di nascita', accessor: (c) => (c.birthDate ? new Date(c.birthDate) : null) },
-      { label: 'Turista', accessor: (c) => c.isTourist },
-      { label: 'Visite', accessor: (c) => stats[c.id]?.visit_count ?? 0 },
-      { label: 'Speso (€)', accessor: (c) => stats[c.id]?.total_spent ?? 0 },
-      { label: 'Scontrino medio (€)', accessor: (c) => stats[c.id]?.avg_ticket ?? 0 },
-      { label: 'Prima visita', accessor: (c) => stats[c.id]?.first_visit ?? null },
-      { label: 'Ultima visita', accessor: (c) => stats[c.id]?.last_visit ?? null },
-      { label: 'Cliente dal', accessor: (c) => (c.created_at ? new Date(c.created_at) : null) },
-      { label: 'Servizio preferito', accessor: (c) => stats[c.id]?.top_service_name ?? '' },
-      { label: 'Operatore preferito', accessor: (c) => stats[c.id]?.top_operator_name ?? '' },
-    ],
-    [stats],
-  );
+  // Separate from the column defs above: those render badges, icons and links.
+  const exportColumns = useMemo(() => clientExportColumns(stats), [stats]);
 
   const table = useReactTable({
     data: filteredData,
@@ -596,7 +568,7 @@ export function ClientsTable({ clients, showArchived = false }: ClientsTableProp
               ))}
             </thead>
             <tbody>
-              {isLoading ? (
+              {isLoading && clients.length === 0 ? (
                 <tr>
                   <td colSpan={columns.length + 1} className={tableMessageClass}>
                     Caricando clienti...
@@ -757,6 +729,7 @@ export function ClientsTable({ clients, showArchived = false }: ClientsTableProp
         }
         onConfirm={async () => {
           await bulkDeleteClients(selectedIds);
+          void refetchClientRows();
           setRowSelection({});
         }}
       />

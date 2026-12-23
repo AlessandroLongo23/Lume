@@ -12,6 +12,7 @@ import { useClientsStore } from '@/lib/stores/clients';
 import { useClientStatsStore } from '@/lib/stores/client_stats';
 import { useViewsStore } from '@/lib/stores/views';
 import { CLIENT_SORT_OPTIONS, sortClients } from '@/lib/utils/clientSort';
+import { filterPeople } from '@/lib/utils/personSearch';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
 import type { Client } from '@/lib/types/Client';
 
@@ -45,16 +46,7 @@ export function ClientsGrid({ clients, showArchived = false }: ClientsGridProps)
   const filteredClients = useMemo(() => {
     let data = clients;
     if (selectedGenders.length > 0) data = data.filter((c) => c.gender !== null && selectedGenders.includes(c.gender));
-    if (globalFilter.trim()) {
-      const q = globalFilter.toLowerCase();
-      data = data.filter((c) =>
-        c.firstName.toLowerCase().includes(q) ||
-        c.lastName.toLowerCase().includes(q) ||
-        (c.email ?? '').toLowerCase().includes(q) ||
-        `${c.phonePrefix ?? ''} ${c.phoneNumber ?? ''}`.toLowerCase().includes(q)
-      );
-    }
-    return sortClients(data, sortKey, stats);
+    return sortClients(filterPeople(data, globalFilter), sortKey, stats);
   }, [clients, selectedGenders, globalFilter, sortKey, stats]);
 
   const handleArchive = async (client: Client) => {

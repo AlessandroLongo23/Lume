@@ -1,9 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase/client';
-import type { Session } from '@supabase/supabase-js';
 
 import '@/lib/components/shared/landing/landing.css';
 import { LandingHeader } from '@/lib/components/shared/landing/LandingHeader';
@@ -20,21 +17,12 @@ import { FooterSection } from '@/lib/components/shared/landing/FooterSection';
 
 export default function LandingPage() {
   const router = useRouter();
-  const [session, setSession] = useState<Session | null>(null);
-
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_, s) => setSession(s));
-    return () => subscription.unsubscribe();
-  }, []);
 
   const goToRegister = () => router.push('/register');
 
   return (
     <div className="lp-page">
-      <LandingHeader session={session} />
+      <LandingHeader />
 
       <main>
         {/* Hero: headline left, lede and actions right, calendar in a window */}

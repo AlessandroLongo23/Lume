@@ -70,7 +70,7 @@ export const serviceCategoriesConfig: EntityImportConfig<ServiceCategoryRow> = {
   },
   llmDomainHint: 'salon service categories (used to group services in the booking UI)',
   transformRow,
-  dedupKeys: [{ rowField: 'name', column: 'name', normalize: 'lower-trim' }],
+  dedupKeys: [{ rowField: 'name', column: 'name' }],
   buildInsertPayload: (row, { salonId }) => ({
     salon_id: salonId,
     name: row.name,

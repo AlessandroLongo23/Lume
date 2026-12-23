@@ -85,16 +85,13 @@ export function SicurezzaPanel() {
     }
     setPwdSaving(true);
     try {
-      const { error: reAuthErr } = await supabase.auth.signInWithPassword({
-        email,
-        password: currentPwd,
+      const res = await fetch('/api/account/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ current: currentPwd, password: newPwd }),
       });
-      if (reAuthErr) {
-        messagePopup.getState().error('Password attuale errata');
-        return;
-      }
-      const { error } = await supabase.auth.updateUser({ password: newPwd });
-      if (error) throw error;
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error);
       messagePopup.getState().success('Password aggiornata');
       setCurrentPwd('');
       setNewPwd('');

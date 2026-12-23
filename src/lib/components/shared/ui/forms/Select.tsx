@@ -10,6 +10,7 @@ import { ListBox, ListRow, ListEmpty, ListGroupLabel } from '../list/ListBox';
 import { useAnchoredPopover } from '@/lib/hooks/useAnchoredPopover';
 import { useListNavigation } from '@/lib/hooks/useListNavigation';
 import { cn } from '@/lib/utils';
+import { matchesWords } from '@/lib/utils/personSearch';
 
 type ControlSize = 'sm' | 'md' | 'lg';
 const sizeClass: Record<ControlSize, string> = { sm: 'control-sm', md: 'control-md', lg: 'control-lg' };
@@ -93,8 +94,7 @@ export function Select({
 
   const filtered = useMemo(() => {
     if (!searchable || !query) return options;
-    const q = query.toLowerCase();
-    return options.filter((o) => getLabel(o).toLowerCase().includes(q));
+    return options.filter((o) => matchesWords(getLabel(o), query));
   }, [options, query, searchable, getLabel]);
 
   const close = useCallback(() => {

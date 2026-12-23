@@ -5,6 +5,8 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { cn } from '@/lib/utils';
 import { DURATION } from '@/lib/const/motion';
+import { useDialogEscape } from '@/lib/hooks/useDialogEscape';
+import { useScrollLock } from '@/lib/hooks/useScrollLock';
 import { DIALOG_BACKDROP, DIALOG_SURFACE, backdropMotion, dialogMotion } from './dialogParts';
 
 interface ModalProps {
@@ -50,20 +52,8 @@ export function Modal({
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setMounted(true), []);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [isOpen, onClose]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = ''; };
-  }, [isOpen]);
+  useDialogEscape(isOpen, onClose);
+  useScrollLock(isOpen);
 
   const handleBackdropClick = (e: React.MouseEvent) => {
     if (closeOnOutsideClick && e.target === e.currentTarget) onClose();

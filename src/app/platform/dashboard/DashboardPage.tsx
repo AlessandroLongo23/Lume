@@ -57,7 +57,7 @@ export type DashboardData = {
   activeYearly:      number;
   monthlySignups:    { month: string; count: number; monthly: number; yearly: number; total: number }[];
   trialsEnding:      { id: string; name: string; logoUrl: string | null; trialEndsAt: string; daysLeft: number }[];
-  topSalons:         { id: string; name: string; logoUrl: string | null; status: string; revenue: number }[];
+  topSalons:         { id: string; name: string; logoUrl: string | null; status: string; revenueCents: number }[];
   recentSignups:     { id: string; name: string; logoUrl: string | null; status: string; plan: string | null; createdAt: string }[];
 };
 
@@ -606,7 +606,7 @@ function TrialsEndingCard({ data }: { data: DashboardData }) {
 // TopSalonsCard — leaderboard by revenue (30d)
 // ─────────────────────────────────────────────────────────────────────────────
 function TopSalonsCard({ data }: { data: DashboardData }) {
-  const max = Math.max(...data.topSalons.map((s) => s.revenue), 1);
+  const max = Math.max(...data.topSalons.map((s) => s.revenueCents), 1);
   const reduceMotion = useReducedMotion();
 
   return (
@@ -616,7 +616,7 @@ function TopSalonsCard({ data }: { data: DashboardData }) {
       {data.topSalons.length > 0 ? (
         <ul className="flex flex-col gap-2.5">
           {data.topSalons.map((s, i) => {
-            const pct = (s.revenue / max) * 100;
+            const pct = (s.revenueCents / max) * 100;
             return (
               <li key={s.id} className="flex items-center gap-3">
                 <span className="w-4 text-xs tabular-nums text-[var(--lume-text-muted)] text-right shrink-0">
@@ -627,7 +627,7 @@ function TopSalonsCard({ data }: { data: DashboardData }) {
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <p className="text-sm font-medium text-[var(--lume-text)] truncate">{s.name}</p>
                     <p className="text-sm tabular-nums text-[var(--lume-text)] shrink-0">
-                      {formatEur(s.revenue)}
+                      {formatEur(s.revenueCents)}
                     </p>
                   </div>
                   <div className="relative h-1 rounded-full bg-active overflow-hidden">
