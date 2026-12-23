@@ -2,6 +2,8 @@
 
 import { isToday, format, isPast, isSameDay } from 'date-fns';
 import { it } from 'date-fns/locale';
+import type { Client } from '@/lib/types/Client';
+import { MonthDayBirthdays } from './MonthDayBirthdays';
 
 interface MonthViewDayProps {
   day: Date;
@@ -12,6 +14,8 @@ interface MonthViewDayProps {
   /** Null when no operator is selected (view shows salon-wide totals) */
   operatorMinutes: number | null;
   operatorEarnings: number | null;
+  /** The clients whose birthday falls on this day. */
+  birthdays: Client[];
   onClick: (day: Date) => void;
 }
 
@@ -31,7 +35,7 @@ function formatEarnings(amount: number): string {
   }).format(amount);
 }
 
-export function MonthViewDay({ day, isCurrentMonth = true, selectedDate, totalMinutes, totalEarnings, operatorMinutes, operatorEarnings, onClick }: MonthViewDayProps) {
+export function MonthViewDay({ day, isCurrentMonth = true, selectedDate, totalMinutes, totalEarnings, operatorMinutes, operatorEarnings, birthdays, onClick }: MonthViewDayProps) {
   const isDayToday = isToday(day);
   const isSelected = isSameDay(day, selectedDate);
   const isDayPast = isPast(day) && !isDayToday;
@@ -40,6 +44,14 @@ export function MonthViewDay({ day, isCurrentMonth = true, selectedDate, totalMi
   const heatmapMinutes = hasOperatorFilter ? operatorMinutes : totalMinutes;
   const primaryEarnings = hasOperatorFilter ? operatorEarnings : totalEarnings;
   const load = isCurrentMonth ? getLoadRatio(heatmapMinutes) : 0;
+
+  // Today wears the indigo of the day view's now line, also when it is the
+  // selected day: the grey "selected" fill alone would hide it.
+  const numberClasses = isDayToday
+    ? 'bg-[var(--lume-accent)] text-[var(--lume-text-on-accent)] font-medium'
+    : isSelected
+      ? 'selected'
+      : '';
 
   let textClasses = '';
   if (!isCurrentMonth) {
@@ -52,7 +64,7 @@ export function MonthViewDay({ day, isCurrentMonth = true, selectedDate, totalMi
 
   return (
     <div
-      className={`flex flex-col items-center relative w-full h-28 border-t border-l border-line [&:nth-child(7n+1)]:border-l-0 ${!isCurrentMonth ? 'opacity-40' : ''}`}
+      className={`flex flex-col items-center relative w-full h-28 border-t border-l border-line [&:nth-child(7n+1)]:border-l-0 ${!isCurrentMonth ? 'opacity-40' : isDayToday ? 'bg-accent-muted' : ''}`}
     >
       <button
         // ds-ignore: month grid day cell, a full-cell hit area with its own layout; Button is a fixed-height control and the fill marks the hovered day, not a list row
@@ -63,9 +75,7 @@ export function MonthViewDay({ day, isCurrentMonth = true, selectedDate, totalMi
         type="button"
       >
         <span
-          className={`tabular-nums text-compact leading-none min-w-6 h-6 px-1 rounded-full inline-flex items-center justify-center -ml-1 ${
-            isSelected ? 'selected' : isDayToday ? 'marker-current' : ''
-          }`}
+          className={`tabular-nums text-compact leading-none min-w-6 h-6 px-1 rounded-full inline-flex items-center justify-center -ml-1 ${numberClasses}`}
         >
           {format(day, 'd', { locale: it })}
         </span>
@@ -94,6 +104,9 @@ export function MonthViewDay({ day, isCurrentMonth = true, selectedDate, totalMi
           </span>
         )}
       </button>
+
+      {/* Beside the day button, not inside it: a button cannot hold another one. */}
+      {isCurrentMonth && birthdays.length > 0 && <MonthDayBirthdays day={day} clients={birthdays} />}
     </div>
   );
 }

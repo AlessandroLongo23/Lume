@@ -8,7 +8,7 @@ import { usePreferencesStore } from '@/lib/stores/preferences';
 import { messagePopup } from '@/lib/components/shared/ui/messagePopup/messagePopup';
 import { FACTORY_PREFERENCES } from '@/lib/const/factory-defaults';
 
-type Key = 'lowStock' | 'noShow' | 'newBooking' | 'dailyDigest';
+type Key = 'lowStock' | 'newBooking' | 'birthdays' | 'dailyDigest';
 
 const ITEMS: { key: Key; label: string; description: string }[] = [
   {
@@ -17,14 +17,14 @@ const ITEMS: { key: Key; label: string; description: string }[] = [
     description: 'Avvisi quando un prodotto scende sotto la soglia minima.',
   },
   {
-    key: 'noShow',
-    label: 'No-show',
-    description: 'Avvisi quando un appuntamento risulta non presentato.',
-  },
-  {
     key: 'newBooking',
     label: 'Nuove prenotazioni',
     description: 'Notifica appena un nuovo appuntamento entra in calendario.',
+  },
+  {
+    key: 'birthdays',
+    label: 'Compleanni dei clienti',
+    description: 'La mattina del compleanno, con il nome del cliente.',
   },
   {
     key: 'dailyDigest',

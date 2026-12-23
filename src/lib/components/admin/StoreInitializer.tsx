@@ -33,6 +33,8 @@ import { useNotificationsStore } from '@/lib/stores/notifications';
 import { useSalonClosuresStore } from '@/lib/stores/salonClosures';
 import { useRealtimeStore } from '@/lib/hooks/useRealtimeStore';
 
+const NOTIFICATIONS_REFRESH_MS = 5 * 60_000;
+
 export function StoreInitializer() {
   const fetchClients = useClientsStore((s) => s.fetchClients);
   const fetchOperators = useOperatorsStore((s) => s.fetchOperators);
@@ -100,6 +102,13 @@ export function StoreInitializer() {
       fetchClosures(),
     ]);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Realtime misses what is written while the computer sleeps, such as the
+  // birthdays added before the salon opens.
+  useEffect(() => {
+    const timer = setInterval(fetchNotifications, NOTIFICATIONS_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [fetchNotifications]);
 
   // Skip the realtime refetch while the calendar drag is active OR while we
   // have pending optimistic mutations on this table — prevents the optimistic

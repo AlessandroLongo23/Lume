@@ -4,7 +4,8 @@
 export type NotificationType =
   | 'booking.created'
   | 'booking.requested'   // pending_approval
-  | 'booking.cancelled';  // future: client cancel flow (sub-project I)
+  | 'booking.cancelled'   // future: client cancel flow (sub-project I)
+  | 'client.birthday';    // written every morning by notify_birthdays()
 
 export interface Notification {
   id: string;

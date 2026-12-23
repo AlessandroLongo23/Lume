@@ -5,6 +5,10 @@
       "schedule": "*/15 * * * *"
     },
     {
+      "path": "/api/cron/birthday-notifications",
+      "schedule": "0 4 * * *"
+    },
+    {
       "path": "/api/cron/demo-refresh",
       "schedule": "0 2 * * *"
     },

@@ -9,6 +9,7 @@ import {
   isSameDay,
   addDays,
   subDays,
+  isLeapYear,
 } from 'date-fns';
 import { it } from 'date-fns/locale';
 
@@ -48,6 +49,15 @@ export function getWeekDays(date: Date): Date[] {
 }
 
 export { addMonths, subMonths };
+
+/**
+ * The birthdays celebrated on a day, as the "MM-dd" part of the birth date.
+ * On 28 February of a common year they include 29 February.
+ */
+export function birthdayKeysOn(day: Date): string[] {
+  const key = format(day, 'MM-dd');
+  return key === '02-28' && !isLeapYear(day) ? [key, '02-29'] : [key];
+}
 
 export function daysUntilBirthday(birthDate: string | Date, now: Date = new Date()): number | null {
   const dob = typeof birthDate === 'string' ? new Date(birthDate) : birthDate;

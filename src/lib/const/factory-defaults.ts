@@ -22,8 +22,8 @@ export const FACTORY_PREFERENCES = {
   },
   notifications: {
     lowStock: true,
-    noShow: true,
     newBooking: true,
+    birthdays: true,
     dailyDigest: false,
   },
   clientsTable: {

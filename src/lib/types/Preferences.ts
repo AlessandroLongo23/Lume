@@ -45,8 +45,9 @@ export interface ProfilePreferences {
   };
   notifications?: {
     lowStock?: boolean;
-    noShow?: boolean;
     newBooking?: boolean;
+    /** Read by notify_birthdays() in the database. */
+    birthdays?: boolean;
     dailyDigest?: boolean;
   };
   clientsTable?: {

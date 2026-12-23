@@ -42,6 +42,7 @@ Three layers, each built only from the one below:
 | Side navigation inside a page (settings, statistics) | `nav/SectionNav` | |
 | "⋯" actions menu | `DropdownMenu` | |
 | Any other menu, option list, picker list, suggestions | `list/ListBox` + `ListRow` (+ `ListGroupLabel`, `ListSeparator`, `ListEmpty`) | rows with `hover:bg-…` |
+| A list behind an icon, open on hover, tap or Enter | `HoverList` with `ListRow`s | links inside `HoverPopover` or `Tooltip` |
 | Anything floating over the page | `FloatingPanel` inside `<Portal>` + `AnimatePresence`, positioned with `useAnchoredPopover` | `fixed … shadow-lg border` |
 | Arrow-key navigation in a list | `useListNavigation` | a hand-written `switch (e.key)` |
 | Dialog | `modals/Modal` + `modals/dialogParts` (`DialogHeader`, `DialogFooter`), or `ConfirmDialog` (yes/no, optional third `alternative`) / `AddModal` (create and edit forms) | a custom overlay |

@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import { getMonthDays, weekDays } from '@/lib/utils/date';
+import { birthdayKeysOn, getMonthDays, weekDays } from '@/lib/utils/date';
+import { useClientsStore } from '@/lib/stores/clients';
 import { useFichesStore } from '@/lib/stores/fiches';
 import { useFicheServicesStore } from '@/lib/stores/fiche_services';
 import { useFicheProductsStore } from '@/lib/stores/fiche_products';
@@ -37,6 +38,19 @@ export function MonthView({ currentMonth, selectedDate, onDayClick }: MonthViewP
     [selectedOperatorIds],
   );
   const monthDays = useMemo(() => getMonthDays(currentMonth), [currentMonth]);
+
+  const clients = useClientsStore((s) => s.clients);
+  // Keyed by "MM-dd", read from the text of the date so no time zone can move it.
+  const birthdays = useMemo(
+    () =>
+      groupBy(
+        clients
+          .filter((c) => c.birthDate && !c.isArchived)
+          .sort((a, b) => a.getFullName().localeCompare(b.getFullName(), 'it')),
+        (c) => c.birthDate?.slice(5, 10),
+      ),
+    [clients],
+  );
 
   // What each day is worth, from what was charged on its fiches: line prices,
   // products, manual totals and coupons, never today's price list.
@@ -99,6 +113,7 @@ export function MonthView({ currentMonth, selectedDate, onDayClick }: MonthViewP
               totalEarnings={metrics.totalEarnings}
               operatorMinutes={operatorFilter ? metrics.operatorMinutes : null}
               operatorEarnings={operatorFilter ? metrics.operatorEarnings : null}
+              birthdays={birthdayKeysOn(day.date).flatMap((key) => birthdays.get(key) ?? [])}
               onClick={onDayClick}
             />
           );

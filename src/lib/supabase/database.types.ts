@@ -3065,6 +3065,7 @@ export type Database = {
         }
         Returns: string
       }
+      notify_birthdays: { Args: { p_day?: string }; Returns: number }
       operator_tier_limit: { Args: { p_tier: string }; Returns: number }
       phone_digits: {
         Args: { p_number: string; p_prefix?: string }
